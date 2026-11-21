@@ -296,3 +296,5 @@ h3 { font-size: clamp(26px, 2.6vw, 34px); }
 .footer-links a { color: var(--muted); text-decoration: none; font-size: 15px; }
 .footer-links a:hover { color: var(--cream); }
 @media (max-width: 640px) { .routes { grid-template-columns: 1fr; } }
+.fabs { position: fixed; right: 18px; bottom: 18px; z-index: 30; display: flex; flex-direction: column; gap: 12px; }
+.fabs .fab { position: static; }

@@ -261,15 +261,18 @@ export default function Landing({ city }: { city?: CityPage }) {
         <div className="container copy">© {new Date().getFullYear()} {site.name}</div>
       </footer>
 
-      {site.messengers.whatsapp ? (
-        <a href={site.messengers.whatsapp} target="_blank" rel="noopener" className="fab" aria-label="Написать в WhatsApp">
-          <WhatsAppIcon className="fab-ico" />
-        </a>
-      ) : site.messengers.telegram ? (
-        <a href={site.messengers.telegram} target="_blank" rel="noopener" className="fab fab-tg" aria-label="Написать в Telegram">
-          <TelegramIcon className="fab-ico" />
-        </a>
-      ) : null}
+      <div className="fabs">
+        {site.messengers.telegram && (
+          <a href={site.messengers.telegram} target="_blank" rel="noopener" className="fab fab-tg" aria-label="Написать в Telegram">
+            <TelegramIcon className="fab-ico" />
+          </a>
+        )}
+        {site.messengers.whatsapp && (
+          <a href={site.messengers.whatsapp} target="_blank" rel="noopener" className="fab" aria-label="Написать в WhatsApp">
+            <WhatsAppIcon className="fab-ico" />
+          </a>
+        )}
+      </div>
     </>
   );
 }
