@@ -45,7 +45,7 @@ export default function Landing({ city }: { city?: CityPage }) {
             <a href={`${home}#tours`}>Туры</a>
             <a href="#contacts">Контакты</a>
           </nav>
-          <a href="#booking" className="btn btn-gold btn-sm">Заказать</a>
+          <a href="#booking" className="btn btn-gold btn-sm">Запросить цену</a>
         </div>
       </header>
 
