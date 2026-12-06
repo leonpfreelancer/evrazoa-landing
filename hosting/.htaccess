@@ -1,6 +1,6 @@
 AddDefaultCharset UTF-8
 DirectoryIndex index.html
-ErrorDocument 404 /404.html
+ErrorDocument 404 /_render.php?nf=1
 Options -Indexes
 
 <IfModule mod_rewrite.c>
@@ -22,10 +22,18 @@ Options -Indexes
   # Китай, Тбилиси, Минск и т.д. — пока на главную (301).
   RewriteRule ^arenda-avto-s-voditelem-v-(kitae|shankhae|pekine|guangchzhou|tbilisi|batumi|minske)/?$ / [R=301,L]
 
-  # Страницы без .html: /arenda-avto-s-voditelem-v-antalye/ -> arenda-avto-s-voditelem-v-antalye.html
+  # Служебные папки закрыты
+  RewriteRule ^(_data|_lib)(/|$) - [F,L]
+
+  # Админка маркетолога
+  RewriteRule ^admin/?$ admin/index.php [L]
+
+  # Страницы отдаются через _render.php (SEO, счётчики, свой код, редиректы из админки)
+  RewriteRule ^$ _render.php?__page=index [L,QSA]
+  RewriteRule ^index\.html$ _render.php?__page=index [L,QSA]
   RewriteCond %{REQUEST_FILENAME} !-d
   RewriteCond %{DOCUMENT_ROOT}/$1.html -f
-  RewriteRule ^([a-z0-9-]+)/?$ $1.html [L]
+  RewriteRule ^([a-z0-9-]+)(\.html|/)?$ _render.php?__page=$1 [L,QSA]
 
   # Форма: /api/booking -> api/booking.php
   RewriteRule ^api/booking/?$ api/booking.php [L]

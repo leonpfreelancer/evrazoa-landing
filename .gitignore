@@ -11,3 +11,5 @@ dist-hosting
 evrazoa-hosting.zip
 hosting/api/config.php
 evrazoa-update.zip
+hosting/_data/*
+!hosting/_data/.htaccess
