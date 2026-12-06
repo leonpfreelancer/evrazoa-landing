@@ -31,6 +31,10 @@ export const viewport: Viewport = { themeColor: "#0f1a2b" };
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="ru">
+      <head>
+        {/* VisualTrack: события и атрибуция (app.visualtrack.app) */}
+        <script async src="https://app.visualtrack.app/tracker.js" data-site-id="site_bG7iru9ouddTon4q" />
+      </head>
       <body>{children}</body>
     </html>
   );
