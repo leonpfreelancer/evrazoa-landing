@@ -153,37 +153,4 @@ function smtp_send($cfg, $from, $to, $subject, $text) {
     return null;
 }
 
-// VisualTrack: лид с источником визита (ключ — в api/visualtrack.php, не в репозитории).
-// Ошибки VisualTrack не влияют на ответ форме.
-$vtFile = __DIR__ . '/visualtrack.php';
-$vt = file_exists($vtFile) ? require $vtFile : [];
-if (!empty($vt['api_key'])) {
-    $contact = $get('contact');
-    $lead = [
-        'name' => $get('name'),
-        'message' => $get('comment'),
-        'fields' => array_filter([
-            'Контакт' => $contact, 'Откуда' => $get('from'), 'Куда' => $get('to'), 'Дата' => $get('date'),
-            'Время' => $get('time'), 'Рейс' => $get('flight'), 'Пассажиров' => $get('passengers'), 'Машина' => $get('vehicle'),
-        ], fn($v) => $v !== ''),
-        'externalRef' => 'web-' . date('YmdHis') . '-' . bin2hex(random_bytes(3)),
-    ];
-    if (filter_var($contact, FILTER_VALIDATE_EMAIL)) $lead['email'] = $contact;
-    elseif (preg_match('/^[+\d\s()\-]{7,25}$/', $contact)) $lead['phone'] = $contact;
-    $vid = (string)($body['vt_visitor_id'] ?? '');
-    if (preg_match('/^[a-f0-9]{24,32}$/', $vid)) $lead['visitorId'] = $vid;
-    $ch = curl_init($vt['endpoint'] ?? 'https://app.visualtrack.app/api/v1/leads');
-    curl_setopt_array($ch, [
-        CURLOPT_POST => true,
-        CURLOPT_POSTFIELDS => json_encode($lead, JSON_UNESCAPED_UNICODE),
-        CURLOPT_HTTPHEADER => ['Content-Type: application/json', 'Authorization: Bearer ' . $vt['api_key']],
-        CURLOPT_RETURNTRANSFER => true,
-        CURLOPT_TIMEOUT => 4,
-    ]);
-    $res = curl_exec($ch);
-    $code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-    curl_close($ch);
-    if ($code !== 201 && $code !== 200) error_log("VisualTrack lead error $code: " . substr((string)$res, 0, 200));
-}
-
 $ok ? out(['ok' => true]) : out(['error' => 'send failed'], 502);
