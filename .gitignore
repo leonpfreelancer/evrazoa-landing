@@ -13,3 +13,4 @@ hosting/api/config.php
 evrazoa-update.zip
 hosting/_data/*
 !hosting/_data/.htaccess
+hosting/api/visualtrack.php

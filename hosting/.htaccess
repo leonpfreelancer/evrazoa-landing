@@ -39,7 +39,7 @@ Options -Indexes
   RewriteRule ^api/booking/?$ api/booking.php [L]
 
   # Конфиг недоступен снаружи
-  RewriteRule ^api/config(\.example)?\.php$ - [F,L]
+  RewriteRule ^api/(config|visualtrack)(\.example)?\.php$ - [F,L]
 </IfModule>
 
 <IfModule mod_expires.c>

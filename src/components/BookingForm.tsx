@@ -58,7 +58,11 @@ export default function BookingForm() {
       const r = await fetch("/api/booking", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(data),
+        body: JSON.stringify({
+          ...data,
+          // анонимный ID посетителя VisualTrack — связывает заявку с источником визита
+          vt_visitor_id: (window as unknown as { visualtrack?: { visitorId?: () => string } }).visualtrack?.visitorId?.() ?? "",
+        }),
       });
       if (r.ok) {
         setStatus("ok");
