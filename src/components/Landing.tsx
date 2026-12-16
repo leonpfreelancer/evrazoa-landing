@@ -258,7 +258,13 @@ export default function Landing({ city }: { city?: CityPage }) {
           <a href="/">Трансфер в Стамбуле</a>
           {cityPages.map((c) => <a key={c.slug} href={`/${c.slug}/`}>{c.linkText}</a>)}
         </nav>
-        <div className="container copy">© {new Date().getFullYear()} {site.name}</div>
+        <div className="container copy">
+          © {new Date().getFullYear()} {site.name}
+          <span className="dev-credit">
+            Разработка сайта —{' '}
+            <a href="https://www.pascari-lilian.dev/" target="_blank" rel="noopener">Pascari Studio</a>
+          </span>
+        </div>
       </footer>
 
       <div className="fabs">

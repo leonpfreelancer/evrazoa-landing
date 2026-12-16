@@ -212,7 +212,9 @@ h3 { font-size: clamp(26px, 2.6vw, 34px); }
 .footer .slogan { margin-top: 18px; }
 .footer-contacts { display: flex; flex-direction: column; align-items: flex-end; gap: 14px; }
 .phone { font-size: 24px; text-decoration: none; color: var(--cream); letter-spacing: .04em; }
-.copy { margin-top: 40px; color: #6d7789; font-size: 14px; }
+.copy { margin-top: 40px; color: #6d7789; font-size: 14px; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 24px; }
+.dev-credit a { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
+.dev-credit a:hover { color: #fff; }
 
 .fab {
   position: fixed; right: 18px; bottom: 18px; z-index: 30; width: 58px; height: 58px; border-radius: 50%;
