@@ -51,7 +51,14 @@ await p.evaluate(() => {
   h1.components("Аренда минивэна с водителем");
   ed.getWrapper().append(window.VB_BLOCKS.find((b) => b.id === "prices").content);
 });
+await p.evaluate(() => { const ed = window.vbEditor; ed.select(ed.getWrapper().find("h1")[0]); });
+await p.locator("#bx-settings").waitFor();
+await p.locator(".bx-tabs button", { hasText: "Стиль" }).click();
 await p.screenshot({ path: "/tmp/builder-editor.png" });
+await p.locator("#bx-close").click();
+await p.locator("#bx-search").fill("форм");
+assert.ok(await p.locator(".gjs-block-label", { hasText: "Только форма" }).isVisible());
+await p.locator("#bx-search").fill("");
 await p.getByRole("button", { name: "Опубликовать" }).click();
 await p.locator("#vb-status", { hasText: "Опубликовано на сайте" }).waitFor();
 step("published");
@@ -138,7 +145,7 @@ await p.waitForFunction(() => window.vbEditor.BlockManager.getAll().some((b) => 
 step("save as my block");
 
 // history restore + duplicate + unpublish
-await p.locator(".vb-actions").getByRole("link", { name: "История" }).click();
+await p.locator('a[title="История версий"]').click();
 await p.getByRole("heading", { name: /История/ }).waitFor();
 assert.ok((await p.locator("table tr").count()) > 2);
 await p.goto(B + "/admin/builder");
