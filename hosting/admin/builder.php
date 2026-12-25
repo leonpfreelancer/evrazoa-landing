@@ -4,6 +4,7 @@ declare(strict_types=1);
 require __DIR__ . '/../_lib/auth.php';
 require __DIR__ . '/../_lib/admin_ui.php';
 require __DIR__ . '/../_lib/builder.php';
+require __DIR__ . '/../_lib/yoast.php';
 
 $action = (string)($_GET['a'] ?? 'list');
 $isPreview = $action === 'preview';
@@ -118,19 +119,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $slug = !empty($p['override']) ? $p['slug'] : strtolower(trim((string)($_POST['slug'] ?? '')));
             if ($title === '') back('a=settings&id=' . $p['id'], 'Укажите название');
             if (empty($p['override']) && ($e = b_slug_error($slug, $p['id']))) back('a=settings&id=' . $p['id'], $e);
-            $og = trim((string)($_POST['og_image'] ?? ''));
-            if ($og !== '' && !preg_match('~^(https://|/uploads/|/img/)~', $og)) back('a=settings&id=' . $p['id'], 'OG-картинка: адрес https://… или из медиатеки');
-            if ($og !== '' && $og[0] === '/') $og = site_origin() . $og;
+            $seo = seo_from_post();
+            if ($e = seo_error($seo)) back('a=settings&id=' . $p['id'], $e);
+            if ($seo['og_image'] !== '' && $seo['og_image'][0] === '/') $seo['og_image'] = site_origin() . $seo['og_image'];
             $oldSlug = $p['slug'];
             $p['title'] = $title;
             $p['slug'] = $slug;
-            $p['seo'] = [
-                'title' => mb_substr(trim((string)($_POST['seo_title'] ?? '')), 0, 200),
-                'description' => mb_substr(trim((string)($_POST['seo_description'] ?? '')), 0, 400),
-                'og_title' => mb_substr(trim((string)($_POST['og_title'] ?? '')), 0, 200),
-                'og_image' => mb_substr($og, 0, 500),
-                'noindex' => !empty($_POST['noindex']),
-            ];
+            $p['seo'] = $seo;
             $p['menu'] = !empty($_POST['menu']);
             $p['menu_label'] = mb_substr(trim((string)($_POST['menu_label'] ?? '')), 0, 40);
             $p['menu_order'] = max(0, min(999, (int)($_POST['menu_order'] ?? 100)));
@@ -340,16 +335,16 @@ if ($action === 'settings') {
     echo '<h1>Свойства страницы «' . h($p['title']) . '» <a class="page-title-action" href="/admin/builder?a=edit&id=' . h($p['id']) . '">Открыть в конструкторе</a></h1><p><a href="/admin/builder">← Все страницы</a></p>';
     echo '<form method="post" action="/admin/builder?a=settings">' . csrf() . '<input type="hidden" name="id" value="' . h($p['id']) . '">';
     echo '<fieldset><legend>Страница</legend>';
-    echo '<label>Название (для админки и по умолчанию для title)<input name="title" maxlength="150" required value="' . h($p['title']) . '"></label>';
+    echo '<label>Название (для админки и переменной %%title%%)<input name="title" maxlength="150" required value="' . h($p['title']) . '"></label>';
     if (!empty($p['override'])) echo '<p class="muted">Адрес: ' . h(site_origin() . b_url_path($p)) . ' — это основная страница сайта, адрес не меняется.</p><input type="hidden" name="slug" value="' . h($p['slug']) . '">';
-    else echo '<label>Адрес: ' . h(site_origin()) . '/<input name="slug" maxlength="80" required pattern="[a-z0-9-]+" value="' . h($p['slug']) . '"></label>';
-    echo '</fieldset><fieldset><legend>SEO</legend>';
-    echo '<label>Title (~60 символов)<input name="seo_title" maxlength="200" value="' . h($seo['title'] ?? '') . '" placeholder="' . h($p['title']) . '"></label>';
-    echo '<label>Meta description (~160 символов)<textarea name="seo_description" rows="3" maxlength="400">' . h($seo['description'] ?? '') . '</textarea></label>';
-    echo '<label>OG / соцсети: заголовок<input name="og_title" maxlength="200" value="' . h($seo['og_title'] ?? '') . '"></label>';
-    echo '<label>OG-картинка (1200×630): https://… или /uploads/… из медиатеки<input name="og_image" maxlength="500" value="' . h($seo['og_image'] ?? '') . '"></label>';
-    echo '<label class="check"><input type="checkbox" name="noindex" value="1"' . (!empty($seo['noindex']) ? ' checked' : '') . '> Закрыть от индексации (noindex) и не включать в sitemap.xml</label>';
-    echo '</fieldset><fieldset><legend>Меню</legend>';
+    echo '</fieldset>';
+    $kws = [];
+    foreach (load_settings()['pages'] as $k => $pp) if (!empty($pp['focus_kw']) && !(!empty($p['override']) && $k === $p['slug'])) $kws[] = $pp['focus_kw'];
+    foreach (b_pages() as $bp) if ($bp['id'] !== $p['id'] && !empty($bp['seo']['focus_kw'])) $kws[] = $bp['seo']['focus_kw'];
+    $content = (string)($p['draft']['html'] ?? $p['published']['html'] ?? $p['import_html'] ?? '');
+    echo yoast_box($seo, ['url_base' => site_origin() . '/', 'slug' => $p['slug'], 'slug_editable' => empty($p['override']), 'page_title' => $p['title'],
+        'content' => $content, 'defaults' => ['title' => '%%title%% %%sep%% %%sitename%%'], 'other_kws' => $kws]);
+    echo '<fieldset><legend>Меню</legend>';
     echo '<label class="check"><input type="checkbox" name="menu" value="1"' . (!empty($p['menu']) ? ' checked' : '') . '> Показывать в меню шапки (на страницах конструктора)</label>';
     echo '<label>Текст пункта меню<input name="menu_label" maxlength="40" value="' . h($p['menu_label'] ?? '') . '" placeholder="' . h($p['title']) . '"></label>';
     echo '<label>Порядок (меньше — левее)<input type="number" name="menu_order" min="0" max="999" value="' . (int)($p['menu_order'] ?? 100) . '"></label>';
@@ -443,7 +438,8 @@ if ($action === 'settings') {
     echo '<div class="tablenav"><ul class="subsubsub">';
     foreach (['all' => 'Все', 'publish' => 'Опубликованные', 'draft' => 'Черновики'] as $k => $l) echo '<li><a href="/admin/builder' . ($k === 'all' ? '' : '?status=' . $k) . '"' . ($filter === $k ? ' class="current"' : '') . '>' . $l . ' <span class="count">(' . $cnt[$k] . ')</span></a></li>';
     echo '</ul><form class="search-box" method="get" action="/admin/builder">' . ($filter !== 'all' ? '<input type="hidden" name="status" value="' . h($filter) . '">' : '') . '<input type="search" name="s" value="' . h($q) . '" aria-label="Поиск страниц"><button class="btn ghost">Найти страницы</button></form></div>';
-    echo '<table class="wp-list-table"><tr><th>Заголовок</th><th class="hide-mobile">Адрес</th><th class="hide-mobile">Автор</th><th>Дата</th></tr>';
+    echo '<table class="wp-list-table"><tr><th>Заголовок</th><th class="hide-mobile">Адрес</th><th class="hide-mobile">Автор</th><th style="width:44px" title="SEO">SEO</th><th style="width:44px" title="Читаемость">Чит.</th><th>Дата</th></tr>';
+    $stSet = load_settings()['pages'];
     $act = function (string $action, string $field, string $val, string $label, string $confirm = '', bool $danger = false): string {
         return '<span><form method="post" action="/admin/builder?a=' . $action . '"' . ($confirm !== '' ? ' onsubmit="return confirm(' . h(json_encode($confirm, JSON_UNESCAPED_UNICODE)) . ')"' : '') . '>' . csrf()
             . '<input type="hidden" name="' . $field . '" value="' . h($val) . '"><button class="linkbtn' . ($danger ? ' delete' : '') . '">' . $label . '</button></form></span>';
@@ -452,7 +448,7 @@ if ($action === 'settings') {
         if ($r['type'] === 'static') {
             echo '<tr><td class="title"><strong><a href="' . h(page_path($r['slug'])) . '" target="_blank" rel="noopener">' . h($r['title']) . '</a></strong> — <span class="state">Основная страница</span>'
                 . '<div class="row-actions">' . $act('import', 'slug', $r['slug'], 'Изменить в конструкторе') . '<span><a href="/admin/?a=seo&p=' . h($r['slug']) . '">SEO</a></span><span><a href="' . h(page_path($r['slug'])) . '" target="_blank" rel="noopener">Просмотреть</a></span></div></td>'
-                . '<td class="hide-mobile">' . h(page_path($r['slug'])) . '</td><td class="hide-mobile">—</td><td>Опубликовано<br>' . h($r['date']) . '</td></tr>';
+                . '<td class="hide-mobile">' . h(page_path($r['slug'])) . '</td><td class="hide-mobile">—</td><td>' . seo_dot($stSet[$r['slug']]['seo_score'] ?? null) . '</td><td>' . seo_dot($stSet[$r['slug']]['read_score'] ?? null, 'Читаемость') . '</td><td>Опубликовано<br>' . h($r['date']) . '</td></tr>';
             continue;
         }
         $p = $r['p'];
@@ -468,9 +464,10 @@ if ($action === 'settings') {
         echo '<tr><td class="title"><strong><a href="/admin/builder?a=edit&id=' . h($id) . '">' . h($p['title']) . '</a></strong>' . ($state !== '' ? ' — <span class="state">' . h($state) . '</span>' : '') . (!empty($p['override']) ? ' — <span class="state">Основная страница</span>' : '') . (!empty($p['menu']) ? ' <span class="muted">· в меню</span>' : '')
             . '<div class="row-actions">' . $acts . '</div></td>'
             . '<td class="hide-mobile">' . h($path) . '</td><td class="hide-mobile">' . h($p['updated_by'] ?? '—') . '</td>'
+            . '<td>' . seo_dot($p['seo']['seo_score'] ?? null) . '</td><td>' . seo_dot($p['seo']['read_score'] ?? null, 'Читаемость') . '</td>'
             . '<td>' . (!empty($p['is_published']) ? 'Опубликовано<br>' . h(str_replace('T', ' ', substr((string)($p['published_at'] ?? ''), 0, 16))) : 'Изменено<br>' . h(str_replace('T', ' ', substr((string)($p['updated_at'] ?? ''), 0, 16)))) . '</td></tr>';
     }
-    if (!$rows) echo '<tr><td colspan="4" class="muted">Страницы не найдены.</td></tr>';
+    if (!$rows) echo '<tr><td colspan="6" class="muted">Страницы не найдены.</td></tr>';
     echo '</table>';
 }
 layout_end();

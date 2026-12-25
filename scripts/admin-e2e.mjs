@@ -29,10 +29,15 @@ await p.getByText("Счётчики уже на сайте").waitFor();
 step("counters");
 
 await p.locator("#adminmenu").getByRole("link", { name: "SEO", exact: true }).click();
-await p.locator('a.btn', { hasText: "Изменить" }).first().click();
-await p.getByLabel(/^Title/).fill('Трансфер Стамбул "VIP" & аэропорт — тест');
-await p.getByLabel(/Meta description/).fill("Новое описание для теста <b>");
-await p.getByLabel("OG / соцсети: заголовок").fill("OG заголовок тест");
+await p.locator("td.title a").first().click();
+await p.locator("#ys-kw").fill("трансфер Стамбул");
+await p.locator("#ys-title").fill('Трансфер Стамбул "VIP" & аэропорт %%sep%% %%sitename%%');
+await p.locator("#ys-desc").fill("Новое описание для теста <b>");
+await p.locator("#ys-seo-results li").first().waitFor();
+assert.ok(await p.locator("#ys-sn-title").textContent().then(t => t.includes("— Евразия Сити Транс")), "snippet vars");
+assert.ok(await p.locator("#ys-read-results li").count() > 0, "readability results");
+await p.locator('.ys-tabs button[data-tab="social"]').click();
+await p.locator("#ys-og-title").fill("OG заголовок тест");
 await p.getByRole("button", { name: "Сохранить" }).click();
 await p.getByText("Изменения уже на сайте").waitFor();
 step("seo saved");
@@ -51,7 +56,7 @@ site.on("console", (m) => { if (m.type() === "error" && /hydrat/i.test(m.text())
 await site.route(/mc\.yandex\.ru|googletagmanager|app\.visualtrack\.app/, (r) => r.abort());
 await site.goto(B + "/");
 await site.waitForTimeout(2500);
-assert.equal(await site.title(), 'Трансфер Стамбул "VIP" & аэропорт — тест', "title survives hydration");
+assert.equal(await site.title(), 'Трансфер Стамбул "VIP" & аэропорт — Евразия Сити Транс', "title survives hydration");
 assert.equal(await site.locator('meta[name="description"]').getAttribute("content"), "Новое описание для теста <b>");
 assert.equal(await site.locator('meta[property="og:title"]').getAttribute("content"), "OG заголовок тест");
 assert.equal(await site.locator('meta[name="yandex-verification"]').getAttribute("content"), "abc123def");

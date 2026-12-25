@@ -4,6 +4,7 @@ declare(strict_types=1);
 require __DIR__ . '/../_lib/auth.php';
 require __DIR__ . '/../_lib/admin_ui.php';
 require __DIR__ . '/../_lib/builder.php';
+require __DIR__ . '/../_lib/yoast.php';
 
 const USERS_FILE = DATA_DIR . '/users.json';
 const ATTEMPTS_FILE = DATA_DIR . '/attempts.json';
@@ -12,7 +13,7 @@ const SETUP_TOKEN_FILE = DATA_DIR . '/setup_token.txt';
 header('X-Frame-Options: DENY');
 header('X-Content-Type-Options: nosniff');
 header('Referrer-Policy: same-origin');
-header("Content-Security-Policy: default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; form-action 'self'; base-uri 'none'");
+header("Content-Security-Policy: default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; img-src 'self' data: https:; frame-ancestors 'none'; form-action 'self'; base-uri 'none'");
 header('X-Robots-Tag: noindex, nofollow');
 header('Cache-Control: no-store');
 
@@ -104,13 +105,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         case 'seo':
             $slug = post('slug');
             if (!in_array($slug, site_pages(), true)) redirect('a=seo', 'Страница не найдена');
-            $p = [];
-            foreach (['title' => 200, 'description' => 400, 'og_title' => 200, 'og_description' => 400, 'og_image' => 500] as $k => $max) {
-                $v = mb_substr(post($k), 0, $max);
-                if ($v !== '') $p[$k] = $v;
-            }
-            if (isset($p['og_image']) && !preg_match('~^https://~', $p['og_image'])) redirect('a=seo&p=' . $slug, 'OG-картинка: полный адрес https://…');
-            if (!empty($_POST['noindex'])) $p['noindex'] = true;
+            $v = seo_from_post();
+            if ($e = seo_error($v)) redirect('a=seo&p=' . $slug, $e);
+            if ($v['og_image'] !== '' && $v['og_image'][0] === '/') $v['og_image'] = site_origin() . $v['og_image'];
+            $p = array_filter($v, fn($x) => $x !== '' && $x !== false && $x !== 'na');
             if ($p) $s['pages'][$slug] = $p; else unset($s['pages'][$slug]);
             save_settings($s, $by);
             redirect('a=seo&p=' . $slug, 'Сохранено. Изменения уже на сайте.');
@@ -190,28 +188,32 @@ layout_start($action, $flash);
 if ($action === 'seo') {
     $pages = site_pages();
     $slug = (string)($_GET['p'] ?? '');
+    $allKws = [];
+    foreach ($s['pages'] as $k => $pp) if (!empty($pp['focus_kw'])) $allKws[$k] = $pp['focus_kw'];
+    foreach (b_pages() as $bp) if (!empty($bp['seo']['focus_kw'])) $allKws['b:' . $bp['id']] = $bp['seo']['focus_kw'];
     if (!in_array($slug, $pages, true)) {
-        echo '<h1>SEO страниц</h1><table><tr><th>Страница</th><th>Title</th><th></th></tr>';
+        echo '<h1>SEO</h1><p class="muted">Основные страницы сайта. SEO страниц из конструктора — в «Страницы → Свойства и SEO».</p>';
+        echo '<table class="wp-list-table"><tr><th>Страница</th><th style="width:60px">SEO</th><th style="width:100px">Читаемость</th><th>Ключевая фраза</th><th class="hide-mobile">SEO-заголовок</th></tr>';
         foreach ($pages as $pg) {
-            $def = page_defaults((string)file_get_contents(SITE_ROOT . "/$pg.html"));
-            $cur = $s['pages'][$pg]['title'] ?? '';
-            echo '<tr><td><a href="?a=seo&p=' . h($pg) . '">' . h(page_path($pg)) . '</a>' . (!empty($s['pages'][$pg]['noindex']) ? ' <span class="tag warn">noindex</span>' : '') . '</td><td>' . h($cur ?: $def['title']) . ($cur ? ' <span class="tag">изменено</span>' : '') . '</td><td><a class="btn sm" href="?a=seo&p=' . h($pg) . '">Изменить</a></td></tr>';
+            $html = (string)file_get_contents(SITE_ROOT . "/$pg.html");
+            $def = page_defaults($html);
+            $pp = $s['pages'][$pg] ?? [];
+            echo '<tr><td class="title"><strong><a href="?a=seo&p=' . h($pg) . '">' . h($pg === 'index' ? 'Главная' : (page_h1($html) ?: $pg)) . '</a></strong>' . (!empty($pp['noindex']) ? ' — <span class="state">noindex</span>' : '')
+                . '<div class="row-actions"><span><a href="?a=seo&p=' . h($pg) . '">Изменить SEO</a></span><span><a href="' . h(page_path($pg)) . '" target="_blank" rel="noopener">Просмотреть</a></span></div></td>'
+                . '<td>' . seo_dot($pp['seo_score'] ?? null) . '</td><td>' . seo_dot($pp['read_score'] ?? null, 'Читаемость') . '</td>'
+                . '<td>' . h($pp['focus_kw'] ?? '—') . '</td><td class="hide-mobile">' . h(seo_vars((string)($pp['title'] ?? ''), page_h1($html)) ?: $def['title']) . '</td></tr>';
         }
         echo '</table>';
     } else {
-        $def = page_defaults((string)file_get_contents(SITE_ROOT . "/$slug.html"));
+        $html = (string)file_get_contents(SITE_ROOT . "/$slug.html");
+        $def = page_defaults($html);
         $p = $s['pages'][$slug] ?? [];
-        echo '<p><a href="?a=seo">← Все страницы</a></p><h1>SEO: ' . h(page_path($slug)) . '</h1>';
-        echo '<p class="muted">Пустое поле = значение по умолчанию (показано серым). <a target="_blank" rel="noopener" href="' . h(page_path($slug)) . '">Открыть страницу</a></p>';
+        unset($allKws[$slug]);
+        echo '<h1>SEO: ' . h($slug === 'index' ? 'Главная' : (page_h1($html) ?: $slug)) . ' <a class="page-title-action" href="' . h(page_path($slug)) . '" target="_blank" rel="noopener">Открыть страницу</a></h1><p><a href="?a=seo">← Все страницы</a></p>';
         echo '<form method="post" action="?a=seo">' . csrf() . '<input type="hidden" name="slug" value="' . h($slug) . '">';
-        field('title', 'Title (заголовок вкладки и сниппета, ~60 символов)', $p['title'] ?? '', $def['title'], 200, true);
-        field('description', 'Meta description (~160 символов)', $p['description'] ?? '', $def['description'], 400, true, true);
-        field('og_title', 'OG / соцсети: заголовок', $p['og_title'] ?? '', $def['og_title'], 200);
-        field('og_description', 'OG / соцсети: описание', $p['og_description'] ?? '', $def['og_description'], 400, false, true);
-        field('og_image', 'OG-картинка (https://…, 1200×630)', $p['og_image'] ?? '', $def['og_image'], 500);
-        echo '<label class="check"><input type="checkbox" name="noindex" value="1"' . (!empty($p['noindex']) ? ' checked' : '') . '> Закрыть страницу от индексации (noindex)</label>';
+        echo yoast_box($p, ['url_base' => site_origin() . '/', 'slug' => $slug, 'slug_editable' => false, 'page_title' => page_h1($html) ?: $def['title'],
+            'content' => seo_content_from_html($html), 'defaults' => ['title' => $def['title'], 'description' => $def['description'], 'og_image' => $def['og_image']], 'other_kws' => $allKws]);
         echo '<button class="btn">Сохранить</button></form>';
-        echo '<script>document.querySelectorAll("[data-count]").forEach(function(el){var o=document.getElementById(el.dataset.count);var f=function(){o.textContent=(el.value||el.placeholder).length+" симв."};el.addEventListener("input",f);f();});</script>';
     }
 } elseif ($action === 'counters') {
     $c = $s['counters'];

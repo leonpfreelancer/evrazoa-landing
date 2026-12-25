@@ -89,11 +89,13 @@ step("lead form posts short form");
 // settings: SEO + menu + slug change creates redirect
 await p.goto(B + "/admin/builder");
 { const r = p.locator("tr", { hasText: "Аренда минивэна" }); await r.hover(); await r.locator(".row-actions").getByRole("link", { name: "Свойства и SEO", exact: true }).click(); }
-await p.getByLabel(/^Title/).fill("Минивэн с водителем в Стамбуле — тест");
-await p.getByLabel(/Meta description/).fill("Описание <тест> & цены");
+await p.locator("#ys-kw").fill("минивэн Стамбул");
+await p.locator("#ys-title").fill("Минивэн с водителем в Стамбуле — тест");
+await p.locator("#ys-desc").fill("Описание <тест> & цены");
+await p.locator("#ys-seo-results li").first().waitFor();
 await p.getByLabel(/Показывать в меню/).check();
 await p.getByLabel("Текст пункта меню").fill("Минивэн");
-await p.getByLabel(/^Адрес/).fill("miniven-stambul");
+await p.locator("#ys-slug").fill("miniven-stambul");
 await p.getByRole("button", { name: "Сохранить" }).click();
 await p.getByText("перенаправляется на новый").waitFor();
 const r2 = await pub.goto(B + "/arenda-minivena");

@@ -171,17 +171,20 @@ function b_render(array $p, string $which = 'published', bool $preview = false):
     if (!is_array($v)) return '';
     $shell = b_shell();
     $seo = $p['seo'] ?? [];
-    $title = trim((string)($seo['title'] ?? '')) ?: (string)$p['title'];
-    $desc = trim((string)($seo['description'] ?? ''));
+    $sv = fn(string $k) => seo_vars(trim((string)($seo[$k] ?? '')), (string)$p['title']);
+    $title = $sv('title') ?: (string)$p['title'] . ' — ' . SITE_NAME;
+    $desc = $sv('description');
     $ogImg = trim((string)($seo['og_image'] ?? ''));
+    $ogDesc = $sv('og_description') ?: $desc;
     $url = rtrim(site_origin(), '/') . b_url_path($p);
+    $canon = preg_match('~^https?://~', (string)($seo['canonical'] ?? '')) ? (string)$seo['canonical'] : $url;
     $head = '<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#0f1a2b">'
         . '<title>' . h($title) . '</title>'
         . ($desc !== '' ? '<meta name="description" content="' . h($desc) . '">' : '')
-        . '<link rel="canonical" href="' . h($url) . '">'
+        . '<link rel="canonical" href="' . h($canon) . '">'
         . '<meta property="og:type" content="website"><meta property="og:locale" content="ru_RU"><meta property="og:url" content="' . h($url) . '">'
-        . '<meta property="og:title" content="' . h(trim((string)($seo['og_title'] ?? '')) ?: $title) . '">'
-        . ($desc !== '' ? '<meta property="og:description" content="' . h($desc) . '">' : '')
+        . '<meta property="og:title" content="' . h($sv('og_title') ?: $title) . '">'
+        . ($ogDesc !== '' ? '<meta property="og:description" content="' . h($ogDesc) . '">' : '')
         . ($ogImg !== '' ? '<meta property="og:image" content="' . h($ogImg) . '"><meta name="twitter:card" content="summary_large_image">' : '')
         . ((!empty($seo['noindex']) || $preview) ? '<meta name="robots" content="noindex, nofollow">' : '')
         . $shell['head']

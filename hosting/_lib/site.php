@@ -8,6 +8,27 @@ const DATA_DIR = SITE_ROOT . '/_data';
 const SETTINGS_FILE = DATA_DIR . '/settings.json';
 const HISTORY_DIR = DATA_DIR . '/history';
 const HISTORY_KEEP = 50;
+const SITE_NAME = 'Евразия Сити Транс';
+
+/** Переменные в SEO-заголовке и описании, как в Yoast: %%title%%, %%sitename%%, %%sep%%. */
+function seo_vars(string $s, string $pageTitle): string {
+    return trim((string)preg_replace('/\s+/u', ' ', strtr($s, ['%%title%%' => $pageTitle, '%%sitename%%' => SITE_NAME, '%%sep%%' => '—', '%%page%%' => ''])));
+}
+
+/** Заголовок H1 страницы (для переменной %%title%%). */
+function page_h1(string $html): string {
+    return preg_match('~<h1[^>]*>(.*?)</h1>~s', $html, $m) ? trim(html_entity_decode(strip_tags(str_replace('<br', ' <br', $m[1])), ENT_QUOTES | ENT_HTML5, 'UTF-8')) : '';
+}
+
+/** Канонический адрес: и в HTML, и в данных React. */
+function set_canonical(string $html, string $new): string {
+    if (!preg_match('~<link rel="canonical" href="([^"]*)"~', $html, $m)) {
+        return preg_replace('~</head>~', '<link rel="canonical" href="' . h($new) . '"/></head>', $html, 1) ?? $html;
+    }
+    $old = html_entity_decode($m[1], ENT_QUOTES | ENT_HTML5, 'UTF-8');
+    $html = str_replace('<link rel="canonical" href="' . $m[1] . '"', '<link rel="canonical" href="' . h($new) . '"', $html);
+    return str_replace(rsc_struct('"rel":"canonical","href":"') . rsc_esc($old), rsc_struct('"rel":"canonical","href":"') . rsc_esc($new), $html);
+}
 
 function default_settings(): array {
     return [
@@ -160,7 +181,8 @@ function counter_body(array $c): string {
 function render_page(string $html, string $slug, array $s): string {
     $p = $s['pages'][$slug] ?? [];
     $def = page_defaults($html);
-    $v = fn(string $k) => trim((string)($p[$k] ?? ''));
+    $h1 = page_h1($html) ?: $def['title'];
+    $v = fn(string $k) => seo_vars(trim((string)($p[$k] ?? '')), $h1);
     if ($v('title') !== '' && $def['title'] !== '') $html = set_title($html, $def['title'], $v('title'));
     $map = [
         'description' => [['name', 'description']],
@@ -169,9 +191,12 @@ function render_page(string $html, string $slug, array $s): string {
         'og_image' => [['property', 'og:image'], ['name', 'twitter:image']],
     ];
     foreach ($map as $k => $tags) {
-        if ($v($k) === '' || $def[$k] === '') continue;
-        foreach ($tags as [$attr, $name]) $html = set_meta($html, $attr, $name, $def[$k], $v($k));
+        // Как в Yoast: соцсети берут SEO-заголовок и описание, если свои не заданы.
+        $val = $v($k) !== '' ? $v($k) : ($k === 'og_title' ? $v('title') : ($k === 'og_description' ? $v('description') : ''));
+        if ($val === '' || $def[$k] === '') continue;
+        foreach ($tags as [$attr, $name]) $html = set_meta($html, $attr, $name, $def[$k], $val);
     }
+    if ($v('canonical') !== '' && preg_match('~^https?://~', $v('canonical'))) $html = set_canonical($html, $v('canonical'));
     return inject_site_code($html, $s, !empty($p['noindex']));
     return $html;
 }
