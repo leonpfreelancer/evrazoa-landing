@@ -3,6 +3,11 @@ DirectoryIndex index.html
 ErrorDocument 404 /_render.php?nf=1
 Options -Indexes
 
+# Архивы сайта (могут содержать пароли из api/config.php) и резервные копии снаружи недоступны
+<FilesMatch "\.(zip|tar|gz|tgz|rar|7z|bak|sql|log)$">
+  Require all denied
+</FilesMatch>
+
 <IfModule mod_rewrite.c>
   RewriteEngine On
 
