@@ -56,6 +56,8 @@ function site_pages(): array {
     foreach (glob(SITE_ROOT . '/*.html') ?: [] as $f) {
         $slug = basename($f, '.html');
         if ($slug === '404' || !preg_match('/^[a-z0-9-]+$/', $slug)) continue;
+        // Только страницы сборки сайта: файлы подтверждения Google/Яндекса и заглушки хостинга не в счёт.
+        if (!str_contains((string)file_get_contents($f, false, null, 0, 4096), '/_next/')) continue;
         $out[] = $slug;
     }
     usort($out, fn($a, $b) => $a === 'index' ? -1 : ($b === 'index' ? 1 : strcmp($a, $b)));
