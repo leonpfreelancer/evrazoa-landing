@@ -25,8 +25,12 @@ Options -Indexes
   # Служебные папки закрыты
   RewriteRule ^(_data|_lib)(/|$) - [F,L]
 
-  # Админка маркетолога
+  # Админка маркетолога и конструктор страниц
   RewriteRule ^admin/?$ admin/index.php [L]
+  RewriteRule ^admin/builder/?$ admin/builder.php [L,QSA]
+
+  # sitemap.xml собирается из страниц сайта и конструктора
+  RewriteRule ^sitemap\.xml$ _render.php?sitemap=1 [L]
 
   # Страницы отдаются через _render.php (SEO, счётчики, свой код, редиректы из админки)
   RewriteRule ^$ _render.php?__page=index [L,QSA]
@@ -34,6 +38,10 @@ Options -Indexes
   RewriteCond %{REQUEST_FILENAME} !-d
   RewriteCond %{DOCUMENT_ROOT}/$1.html -f
   RewriteRule ^([a-z0-9-]+)(\.html|/)?$ _render.php?__page=$1 [L,QSA]
+  # Страницы конструктора: любой адрес без файла и папки (если страницы нет — _render.php отдаст 404)
+  RewriteCond %{REQUEST_FILENAME} !-f
+  RewriteCond %{REQUEST_FILENAME} !-d
+  RewriteRule ^([a-z0-9-]+)/?$ _render.php?__page=$1 [L,QSA]
 
   # Форма: /api/booking -> api/booking.php
   RewriteRule ^api/booking/?$ api/booking.php [L]

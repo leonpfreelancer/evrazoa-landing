@@ -170,11 +170,17 @@ function render_page(string $html, string $slug, array $s): string {
         if ($v($k) === '' || $def[$k] === '') continue;
         foreach ($tags as [$attr, $name]) $html = set_meta($html, $attr, $name, $def[$k], $v($k));
     }
+    return inject_site_code($html, $s, !empty($p['noindex']));
+    return $html;
+}
+
+/** Счётчики, свой код и noindex — для любой страницы (статической и из конструктора). */
+function inject_site_code(string $html, array $s, bool $noindex): string {
     $head = counter_head($s['counters']) . (string)($s['code']['head'] ?? '');
-    if (!empty($p['noindex'])) $head = '<meta name="robots" content="noindex, nofollow"/>' . $head;
-    if ($head !== '') $html = preg_replace('~</head>~', $head . '</head>', $html, 1) ?? $html;
+    if ($noindex && !str_contains($html, 'name="robots"')) $head = '<meta name="robots" content="noindex, nofollow"/>' . $head;
+    if ($head !== '') $html = preg_replace('~</head>~', str_replace(['\\', '$'], ['\\\\', '\\$'], $head) . '</head>', $html, 1) ?? $html;
     $bodyStart = counter_body($s['counters']) . (string)($s['code']['body_start'] ?? '');
-    if ($bodyStart !== '') $html = preg_replace('~(<body[^>]*>)~', '$1' . str_replace(['\\', '$'], ['\\\\', '\$'], $bodyStart), $html, 1) ?? $html;
+    if ($bodyStart !== '') $html = preg_replace('~(<body[^>]*>)~', '$1' . str_replace(['\\', '$'], ['\\\\', '\\$'], $bodyStart), $html, 1) ?? $html;
     $bodyEnd = (string)($s['code']['body_end'] ?? '');
     if ($bodyEnd !== '') {
         $pos = strrpos($html, '</body>');

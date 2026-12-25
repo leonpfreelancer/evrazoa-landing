@@ -1,0 +1,108 @@
+/* Блоки конструктора страниц. Цвета и шрифты — из стилей сайта (переменные :root). */
+.vb-page { display: block; }
+.vb-section { padding: 90px 0; border-top: 1px solid var(--line-soft, rgba(255,255,255,.08)); position: relative; }
+.vb-section-alt { background: var(--bg-2, #13213a); }
+.vb-section-light { background: var(--cream, #f3ede1); color: #1d2433; }
+.vb-section-light h1, .vb-section-light h2, .vb-section-light h3 { color: #0f1a2b; }
+.vb-section-light .muted, .vb-section-light .lead { color: #4d5566; }
+.vb-container { width: min(1200px, 100% - 40px); margin-inline: auto; }
+.vb-narrow { width: min(820px, 100% - 40px); margin-inline: auto; }
+.vb-row { display: flex; flex-wrap: wrap; gap: 30px; }
+.vb-col { flex: 1 1 260px; min-width: 0; min-height: 60px; }
+.vb-center { text-align: center; }
+.vb-center .lead { margin-inline: auto; }
+.vb-text { color: var(--text, #e8e3d9); margin: 0 0 16px; }
+.vb-text p { margin: 0 0 14px; }
+.vb-rich h2 { margin: 40px 0 16px; font-size: clamp(30px, 3.6vw, 44px); }
+.vb-rich h3 { margin: 28px 0 12px; }
+.vb-rich p, .vb-rich li { color: var(--text, #e8e3d9); }
+.vb-rich ul, .vb-rich ol { padding-left: 22px; }
+.vb-rich a { color: var(--gold-2, #d9b97f); }
+.vb-img { display: block; width: 100%; height: auto; border-radius: 2px; }
+.vb-btns { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; margin-top: 26px; }
+.vb-btn-outline { background: transparent; color: var(--cream, #f3ede1); border: 1px solid var(--gold, #b8935a); }
+.vb-divider { border: 0; border-top: 1px solid var(--line, rgba(184,147,90,.22)); margin: 30px 0; }
+.vb-spacer { height: 60px; }
+.vb-video, .vb-map { position: relative; width: 100%; aspect-ratio: 16 / 9; border: 0; display: block; }
+
+/* Первый экран */
+.vb-hero { position: relative; min-height: min(82vh, 760px); display: flex; align-items: center; overflow: hidden;
+  background: #0f1a2b center / cover no-repeat; }
+.vb-hero::before { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(15,26,43,.94) 0%, rgba(15,26,43,.7) 45%, rgba(15,26,43,.25) 100%); }
+.vb-hero > .vb-container { position: relative; padding: 80px 0; }
+.vb-hero h1 { max-width: 780px; margin-bottom: 24px; }
+.vb-hero .lead { margin: 0; }
+
+/* Преимущества / карточки */
+.vb-grid { display: grid; gap: 18px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); margin-top: 40px; }
+.vb-card { background: var(--bg-2, #13213a); border: 1px solid var(--line-soft, rgba(255,255,255,.08)); padding: 30px 26px; }
+.vb-section-alt .vb-card { background: var(--bg, #0f1a2b); }
+.vb-card h3 { font-size: 28px; margin: 14px 0 10px; }
+.vb-card p { color: var(--muted, #a8b0bf); margin: 0; }
+.vb-icon { font-size: 34px; line-height: 1; color: var(--gold, #b8935a); }
+.vb-car { padding: 0; overflow: hidden; display: flex; flex-direction: column; }
+.vb-car img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; display: block; }
+.vb-car-body { padding: 22px 24px 26px; display: flex; flex-direction: column; gap: 8px; flex: 1; }
+.vb-car-body h3 { margin: 0; }
+.vb-meta { color: var(--gold, #b8935a); letter-spacing: .16em; text-transform: uppercase; font-size: 13px; margin: 0; }
+.vb-price { font-family: var(--serif, Georgia, serif); font-size: 34px; color: var(--cream, #f3ede1); margin: auto 0 0; }
+
+/* Шаги */
+.vb-steps { list-style: none; padding: 0; margin: 40px 0 0; display: grid; gap: 24px; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); counter-reset: vbstep; }
+.vb-steps li { counter-increment: vbstep; text-align: center; }
+.vb-steps li::before { content: counter(vbstep); display: grid; place-items: center; width: 64px; height: 64px; margin: 0 auto 16px; border: 1px solid var(--gold, #b8935a);
+  border-radius: 50%; font: 500 28px var(--serif, Georgia, serif); color: var(--gold-2, #d9b97f); }
+.vb-steps h3 { font-size: 26px; margin-bottom: 6px; }
+.vb-steps p { color: var(--muted, #a8b0bf); margin: 0; }
+
+/* FAQ */
+.vb-faq { margin-top: 30px; }
+.vb-faq details { border-bottom: 1px solid var(--line-soft, rgba(255,255,255,.08)); padding: 20px 0; }
+.vb-faq summary { cursor: pointer; font-family: var(--serif, Georgia, serif); font-size: 26px; color: var(--cream, #f3ede1); list-style: none; display: flex; justify-content: space-between; gap: 20px; }
+.vb-faq summary::-webkit-details-marker { display: none; }
+.vb-faq summary::after { content: "+"; color: var(--gold, #b8935a); }
+.vb-faq details[open] summary::after { content: "−"; }
+.vb-faq details p { color: var(--muted, #a8b0bf); margin: 12px 0 0; }
+
+/* Отзывы */
+.vb-quote { margin: 0; }
+.vb-quote blockquote { margin: 0 0 16px; font-family: var(--serif, Georgia, serif); font-style: italic; font-size: 24px; color: var(--cream, #f3ede1); line-height: 1.3; }
+.vb-quote figcaption { color: var(--gold, #b8935a); letter-spacing: .14em; text-transform: uppercase; font-size: 13px; }
+
+/* Цены */
+.vb-table { width: 100%; border-collapse: collapse; margin-top: 30px; }
+.vb-table th, .vb-table td { text-align: left; padding: 16px 12px; border-bottom: 1px solid var(--line-soft, rgba(255,255,255,.08)); }
+.vb-table th { color: var(--gold, #b8935a); font-weight: 500; letter-spacing: .14em; text-transform: uppercase; font-size: 13px; }
+.vb-table td:last-child { color: var(--cream, #f3ede1); font-size: 20px; white-space: nowrap; }
+
+/* Призыв */
+.vb-cta { background: radial-gradient(ellipse at 80% 0%, #1b2e4b 0%, var(--bg, #0f1a2b) 65%); text-align: center; }
+.vb-cta .lead { margin-inline: auto; }
+.vb-cta .vb-btns { justify-content: center; }
+
+/* Мессенджеры */
+.vb-msgr { display: inline-flex; align-items: center; gap: 10px; padding: 14px 22px; border: 1px solid var(--line, rgba(184,147,90,.22)); color: var(--cream, #f3ede1);
+  text-decoration: none; font-size: 15px; letter-spacing: .08em; }
+.vb-msgr:hover { border-color: var(--gold, #b8935a); }
+.vb-msgr-wa::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: #25d366; }
+.vb-msgr-tg::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: #229ed9; }
+
+/* Форма заявки */
+.vb-form { background: var(--bg-2, #13213a); border: 1px solid var(--line, rgba(184,147,90,.22)); padding: 32px; display: grid; gap: 16px; max-width: 560px; }
+.vb-form label { display: flex; flex-direction: column; gap: 6px; font-size: 12px; letter-spacing: .18em; text-transform: uppercase; color: var(--gold, #b8935a); }
+.vb-form input, .vb-form textarea { font: 17px var(--sans, system-ui); color: var(--cream, #f3ede1); background: var(--bg, #0f1a2b); border: 1px solid var(--line-soft, rgba(255,255,255,.12));
+  padding: 13px 14px; border-radius: 2px; letter-spacing: normal; text-transform: none; }
+.vb-form input:focus, .vb-form textarea:focus { outline: none; border-color: var(--gold, #b8935a); }
+.vb-form .btn { width: 100%; }
+.vb-form .vb-hp { position: absolute; left: -9999px; width: 1px; height: 1px; opacity: 0; }
+.vb-form-msg { margin: 0; color: var(--muted, #a8b0bf); font-size: 15px; }
+.vb-form-msg.ok { color: #7bd88f; }
+.vb-form-msg.err { color: #ff9b8a; }
+
+@media (max-width: 760px) {
+  .vb-section { padding: 64px 0; }
+  .vb-hero { min-height: 70vh; }
+  .vb-hero::before { background: linear-gradient(180deg, rgba(15,26,43,.6), rgba(15,26,43,.92)); }
+  .vb-form { padding: 22px; }
+  .vb-faq summary { font-size: 22px; }
+}

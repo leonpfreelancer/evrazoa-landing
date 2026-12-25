@@ -28,12 +28,15 @@ if (!is_array($body)) out(['error' => 'bad json'], 400);
 $labels = [
     'name' => 'Имя', 'contact' => 'Контакт', 'from' => 'Откуда', 'to' => 'Куда',
     'date' => 'Дата', 'time' => 'Время', 'flight' => 'Рейс', 'passengers' => 'Пассажиров',
-    'vehicle' => 'Машина', 'comment' => 'Комментарий',
+    'vehicle' => 'Машина', 'comment' => 'Комментарий', 'page' => 'Страница',
 ];
 $get = function ($k) use ($body) {
     return mb_substr(trim((string)($body[$k] ?? '')), 0, 1000);
 };
-foreach (['name', 'contact', 'from', 'to', 'date'] as $req) {
+// Короткая форма со страниц конструктора: имя + контакт (+ сообщение).
+$required = ($body['form'] ?? '') === 'short' ? ['name', 'contact'] : ['name', 'contact', 'from', 'to', 'date'];
+if (trim((string)($body['company'] ?? '')) !== '') out(['ok' => true]); // ловушка для ботов
+foreach ($required as $req) {
     if ($get($req) === '') out(['error' => 'missing fields'], 400);
 }
 

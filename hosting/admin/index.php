@@ -1,7 +1,9 @@
 <?php
 // Админка маркетолога: SEO страниц, счётчики (Метрика, GA4, GTM, Meta, VK), свой код, редиректы, история.
 declare(strict_types=1);
-require __DIR__ . '/../_lib/site.php';
+require __DIR__ . '/../_lib/auth.php';
+require __DIR__ . '/../_lib/admin_ui.php';
+require __DIR__ . '/../_lib/builder.php';
 
 const USERS_FILE = DATA_DIR . '/users.json';
 const ATTEMPTS_FILE = DATA_DIR . '/attempts.json';
@@ -13,15 +15,6 @@ header('Referrer-Policy: same-origin');
 header("Content-Security-Policy: default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; form-action 'self'; base-uri 'none'");
 header('X-Robots-Tag: noindex, nofollow');
 header('Cache-Control: no-store');
-
-if (!is_dir(DATA_DIR)) mkdir(DATA_DIR, 0750, true);
-session_name('ECT_ADMIN');
-session_set_cookie_params(['lifetime' => 0, 'path' => '/admin', 'secure' => !empty($_SERVER['HTTPS']) || ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https', 'httponly' => true, 'samesite' => 'Strict']);
-session_start();
-if (empty($_SESSION['csrf'])) $_SESSION['csrf'] = bin2hex(random_bytes(32));
-const SESSION_IDLE = 4 * 3600;
-if (!empty($_SESSION['user']) && (time() - ($_SESSION['seen'] ?? 0)) > SESSION_IDLE) { $_SESSION = []; session_regenerate_id(true); }
-if (!empty($_SESSION['user'])) $_SESSION['seen'] = time();
 
 // ---------- helpers ----------
 function users(): array { return is_file(USERS_FILE) ? (json_decode((string)file_get_contents(USERS_FILE), true) ?: []) : []; }
@@ -52,13 +45,11 @@ function strong_password(string $p): ?string {
     if (!preg_match('/\pL/u', $p) || !preg_match('/\d/', $p)) return 'Пароль должен содержать буквы и цифры';
     return null;
 }
-function csrf_ok(): bool { return hash_equals($_SESSION['csrf'], (string)($_POST['csrf'] ?? '')); }
 function redirect(string $q = '', string $flash = ''): never {
     if ($flash !== '') $_SESSION['flash'] = $flash;
     header('Location: /admin/' . ($q !== '' ? '?' . $q : ''), true, 303);
     exit;
 }
-function me(): ?array { return $_SESSION['user'] ?? null; }
 function post(string $k): string { return trim((string)($_POST[$k] ?? '')); }
 
 // ---------- auth actions ----------
@@ -283,17 +274,18 @@ if ($action === 'seo') {
     $mod = count($s['pages']);
     $cnt = array_filter(['Метрика' => $s['counters']['yandex_metrica'], 'GA4' => $s['counters']['ga4'], 'GTM' => $s['counters']['gtm'], 'Meta' => $s['counters']['meta_pixel'], 'VK' => $s['counters']['vk_pixel']]);
     echo '<h1>Панель сайта</h1><div class="cards">';
+    $bp = b_pages();
+    echo '<a class="card" href="/admin/builder"><b>Страницы (конструктор)</b><span>' . count($bp) . ' стр., опубликовано: ' . count(array_filter($bp, fn($x) => !empty($x['is_published']))) . '</span></a>';
     echo '<a class="card" href="?a=seo"><b>SEO страниц</b><span>' . count(site_pages()) . ' страниц, изменено: ' . $mod . '</span></a>';
     echo '<a class="card" href="?a=counters"><b>Счётчики</b><span>' . ($cnt ? h(implode(', ', array_keys($cnt))) : 'не подключены') . '</span></a>';
     echo '<a class="card" href="?a=code"><b>Свой код</b><span>' . (array_filter($s['code']) ? 'есть вставки' : 'пусто') . '</span></a>';
     echo '<a class="card" href="?a=redirects"><b>Редиректы</b><span>' . count($s['redirects']) . '</span></a>';
     echo '</div><p class="muted">Последнее изменение: ' . h($s['updated_at'] ?? '—') . ' ' . h($s['updated_by'] ?? '') . '</p>';
-    echo '<p class="muted">Тексты, цены и дизайн страниц меняет разработчик. Здесь — всё, что нужно для рекламы и аналитики.</p>';
+    echo '<p class="muted">Новые страницы собираются в разделе «Страницы» (визуальный конструктор). Главную и страницы городов меняет разработчик, их SEO — здесь.</p>';
 }
 layout_end();
 
 // ---------- templates ----------
-function csrf(): string { return '<input type="hidden" name="csrf" value="' . h($_SESSION['csrf']) . '">'; }
 function input(string $name, string $label, string $value, string $ph, string $type = 'text'): void {
     echo '<label>' . h($label) . '<input type="' . $type . '" name="' . h($name) . '" value="' . h($value) . '" placeholder="' . h($ph) . '"' . ($type === 'password' ? ' autocomplete="new-password"' : '') . '></label>';
 }
@@ -304,32 +296,6 @@ function field(string $name, string $label, string $value, string $default, int 
     else echo '<input name="' . $name . '" maxlength="' . $max . '" value="' . h($value) . '" placeholder="' . h($default) . '"' . ($count ? ' data-count="' . $id . '"' : '') . '>';
     echo '</label>';
 }
-function styles(): string {
-    return '<style>*{box-sizing:border-box}body{margin:0;font:15px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#f4f5f7;color:#0f1a2b}'
-        . 'a{color:#9a7433}.top{background:#0f1a2b;color:#fff;display:flex;flex-wrap:wrap;align-items:center;gap:6px 18px;padding:12px 20px}.top b{color:#c9a46a;margin-right:8px}'
-        . '.top a{color:#d8dde6;text-decoration:none;font-size:14px}.top a.on{color:#fff;border-bottom:2px solid #c9a46a}.top form{margin-left:auto}.top button{background:none;border:1px solid #445;color:#ccd;border-radius:6px;padding:4px 10px;cursor:pointer}'
-        . 'main{max-width:980px;margin:0 auto;padding:24px 20px}h1{font-size:24px;margin:.2em 0 .6em}h2{font-size:18px;margin:1.4em 0 .5em}.muted{color:#667085;font-size:13px}'
-        . 'form label{display:block;margin:0 0 14px;font-size:13px;font-weight:600;color:#344054}input,textarea,select{width:100%;margin-top:4px;padding:9px 11px;border:1px solid #d0d5dd;border-radius:8px;font:inherit;font-weight:400;background:#fff}'
-        . 'textarea{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px}input::placeholder,textarea::placeholder{color:#a0a7b4}'
-        . 'label.check{display:flex;gap:8px;align-items:center;font-weight:400}label.check input{width:auto;margin:0}'
-        . '.btn{display:inline-block;background:#0f1a2b;color:#fff;border:0;border-radius:8px;padding:10px 18px;font:inherit;font-weight:600;cursor:pointer;text-decoration:none}.btn.sm{padding:5px 10px;font-size:13px}.btn.ghost{background:#fff;color:#0f1a2b;border:1px solid #d0d5dd}'
-        . 'table{width:100%;border-collapse:collapse;background:#fff;border-radius:10px;overflow:hidden;margin-bottom:16px}th,td{padding:9px 10px;border-bottom:1px solid #eef0f3;text-align:left;font-size:14px;vertical-align:top}th{font-size:12px;color:#667085;text-transform:uppercase}td form{margin:0}td input,td select{margin:0}'
-        . 'fieldset{border:1px solid #e4e7ec;border-radius:10px;background:#fff;padding:14px 16px;margin:0 0 16px}legend{font-weight:700;padding:0 6px}'
-        . '.flash{background:#e8f6ee;color:#05603a;border-radius:8px;padding:10px 14px;margin-bottom:16px}.err{background:#fdecec;color:#b42318;border-radius:8px;padding:10px 14px;margin-bottom:12px}'
-        . '.warn-box{background:#fff6e5;border-radius:8px;padding:10px 14px;color:#93370d}.tag{font-size:11px;background:#eef2ff;color:#3538cd;border-radius:10px;padding:1px 7px}.tag.warn{background:#fff6e5;color:#b54708}'
-        . '.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:14px;margin-bottom:16px}.card{background:#fff;border-radius:12px;padding:16px;text-decoration:none;color:inherit;border:1px solid #e4e7ec}.card b{display:block;margin-bottom:4px}.card span{color:#667085;font-size:13px}'
-        . '.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:20px}.grid form{background:#fff;border-radius:12px;padding:16px;border:1px solid #e4e7ec}'
-        . '.login{max-width:380px;margin:10vh auto;background:#fff;border-radius:14px;padding:26px;border:1px solid #e4e7ec}</style>';
-}
-function layout_start(string $action, string $flash): void {
-    echo '<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Админка — Евразия Сити Транс</title>' . styles() . '</head><body>';
-    $nav = ['home' => 'Обзор', 'seo' => 'SEO', 'counters' => 'Счётчики', 'code' => 'Свой код', 'redirects' => 'Редиректы', 'history' => 'История', 'users' => 'Пользователи'];
-    echo '<div class="top"><b>Евразия Сити Транс</b>';
-    foreach ($nav as $k => $l) echo '<a href="?a=' . $k . '"' . ($action === $k || ($k === 'home' && !isset($nav[$action])) ? ' class="on"' : '') . '>' . $l . '</a>';
-    echo '<form method="post" action="?a=logout">' . csrf() . '<button>Выйти (' . h(me()['email']) . ')</button></form></div><main>';
-    if ($flash !== '') echo '<div class="flash">' . h($flash) . '</div>';
-}
-function layout_end(): void { echo '</main></body></html>'; }
 function render_login(bool $setup, string $error): void {
     $flash = $_SESSION['flash'] ?? '';
     unset($_SESSION['flash']);

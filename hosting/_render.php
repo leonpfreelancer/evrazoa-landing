@@ -3,6 +3,7 @@
 // При любой ошибке отдаёт исходную страницу без изменений.
 declare(strict_types=1);
 require __DIR__ . '/_lib/site.php';
+require __DIR__ . '/_lib/builder.php';
 
 $uriPath = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/';
 $notFound = isset($_GET['nf']);
@@ -24,7 +25,29 @@ if ($r && preg_match('~^(/(?!/)|https?://)~', (string)$r['to'])) {
     exit;
 }
 
-// 2. Страница
+// 2. sitemap.xml
+if (isset($_GET['sitemap'])) {
+    header('Content-Type: application/xml; charset=utf-8');
+    header('Cache-Control: public, max-age=600');
+    echo b_sitemap($settings);
+    exit;
+}
+
+// 3. Страница из конструктора (по адресу /<slug>, если нет статической страницы с таким именем)
+$bslug = (string)($_GET['__page'] ?? '');
+if ($notFound) $bslug = trim($uriPath, '/');
+if (preg_match('/^[a-z0-9-]+$/', $bslug) && !is_file(SITE_ROOT . '/' . $bslug . '.html') && ($bp = b_published_by_slug($bslug))) {
+    $html = b_render($bp, 'published');
+    try { $html = inject_site_code($html, $settings, false); } catch (Throwable $e) {}
+    http_response_code(200);
+    header('Content-Type: text/html; charset=utf-8');
+    header('Cache-Control: no-cache');
+    header('X-Content-Type-Options: nosniff');
+    echo $html;
+    exit;
+}
+
+// 4. Статическая страница
 $slug = $notFound ? '404' : (string)($_GET['__page'] ?? 'index');
 if (!preg_match('/^[a-z0-9-]+$/', $slug)) $slug = '404';
 $file = SITE_ROOT . '/' . $slug . '.html';
