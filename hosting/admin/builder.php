@@ -67,11 +67,29 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $title = mb_substr(trim((string)($_POST['title'] ?? '')), 0, 150);
             $slug = strtolower(trim((string)($_POST['slug'] ?? '')));
             $tpl = in_array($_POST['template'] ?? '', ['blank', 'landing', 'text'], true) ? $_POST['template'] : 'landing';
-            if ($title === '') back('', 'Укажите название страницы');
-            if ($e = b_slug_error($slug, '')) back('', $e);
+            if ($title === '') back('a=new', 'Укажите название страницы');
+            if ($e = b_slug_error($slug, '')) back('a=new', $e);
             $id = b_new_id();
             b_save_page(['id' => $id, 'title' => $title, 'slug' => $slug, 'template' => $tpl, 'seo' => ['title' => '', 'description' => '', 'og_image' => '', 'noindex' => false],
                 'menu' => false, 'menu_label' => '', 'menu_order' => 100, 'draft' => null, 'published' => null, 'is_published' => false, 'created_at' => date('c')], $by);
+            header('Location: /admin/builder?a=edit&id=' . $id, true, 303);
+            exit;
+
+        case 'import':
+            // Основная страница сайта → копия в конструкторе. Пока копия не опубликована, на сайте прежняя страница.
+            $slug = (string)($_POST['slug'] ?? '');
+            if (!in_array($slug, site_pages(), true)) back('', 'Страница не найдена');
+            if ($ex = b_override_for($slug)) { header('Location: /admin/builder?a=edit&id=' . $ex['id'], true, 303); exit; }
+            $html = (string)file_get_contents(SITE_ROOT . "/$slug.html");
+            $def = page_defaults($html);
+            $cur = load_settings()['pages'][$slug] ?? [];
+            $id = b_new_id();
+            b_save_page(['id' => $id, 'title' => $slug === 'index' ? 'Главная' : ($def['title'] ?: $slug), 'slug' => $slug, 'override' => true, 'template' => null,
+                'import_html' => b_import_static($slug),
+                'seo' => ['title' => $cur['title'] ?? $def['title'], 'description' => $cur['description'] ?? $def['description'], 'og_title' => $cur['og_title'] ?? $def['og_title'],
+                    'og_image' => $cur['og_image'] ?? $def['og_image'], 'noindex' => !empty($cur['noindex'])],
+                'menu' => false, 'menu_label' => '', 'menu_order' => 100, 'draft' => null, 'published' => null, 'is_published' => false, 'created_at' => date('c')], $by);
+            $_SESSION['flash'] = 'Страница перенесена в конструктор. На сайте пока старая версия — она заменится после «Опубликовать».';
             header('Location: /admin/builder?a=edit&id=' . $id, true, 303);
             exit;
 
@@ -82,6 +100,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if (!is_array($d['project'] ?? null)) json_out(['error' => 'Нет данных страницы'], 400);
             $p['draft'] = ['project' => $d['project'], 'html' => clean_html((string)($d['html'] ?? '')), 'css' => mb_substr((string)($d['css'] ?? ''), 0, 1_000_000)];
             $p['template'] = null;
+            unset($p['import_html']);
             $manual = !empty($d['manual']) || $action === 'publish';
             if ($action === 'publish') {
                 $p['published'] = ['html' => $p['draft']['html'], 'css' => $p['draft']['css']];
@@ -91,14 +110,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $p['dirty'] = $action !== 'publish' && !empty($p['is_published']);
             if ($manual) b_save_page($p, $by);
             else { $p['updated_at'] = date('c'); $p['updated_by'] = $by; b_write_json(B_PAGES . '/' . $p['id'] . '.json', $p); }
-            json_out(['ok' => true, 'savedAt' => date('H:i:s'), 'published' => !empty($p['is_published']), 'dirty' => $p['dirty'], 'url' => '/' . $p['slug']]);
+            json_out(['ok' => true, 'savedAt' => date('H:i:s'), 'published' => !empty($p['is_published']), 'dirty' => $p['dirty'], 'url' => b_url_path($p)]);
 
         case 'settings':
             $p = need_page((string)($_POST['id'] ?? ''));
             $title = mb_substr(trim((string)($_POST['title'] ?? '')), 0, 150);
-            $slug = strtolower(trim((string)($_POST['slug'] ?? '')));
+            $slug = !empty($p['override']) ? $p['slug'] : strtolower(trim((string)($_POST['slug'] ?? '')));
             if ($title === '') back('a=settings&id=' . $p['id'], 'Укажите название');
-            if ($e = b_slug_error($slug, $p['id'])) back('a=settings&id=' . $p['id'], $e);
+            if (empty($p['override']) && ($e = b_slug_error($slug, $p['id']))) back('a=settings&id=' . $p['id'], $e);
             $og = trim((string)($_POST['og_image'] ?? ''));
             if ($og !== '' && !preg_match('~^(https://|/uploads/|/img/)~', $og)) back('a=settings&id=' . $p['id'], 'OG-картинка: адрес https://… или из медиатеки');
             if ($og !== '' && $og[0] === '/') $og = site_origin() . $og;
@@ -131,7 +150,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $p['is_published'] = false;
             $p['dirty'] = false;
             b_save_page($p, $by);
-            back('', 'Страница снята с публикации: на сайте её больше нет, черновик сохранён.');
+            back('', !empty($p['override']) ? 'Версия из конструктора снята: на сайте снова прежняя страница. Черновик сохранён.' : 'Страница снята с публикации: на сайте её больше нет, черновик сохранён.');
 
         case 'duplicate':
             $p = need_page((string)($_POST['id'] ?? ''));
@@ -144,6 +163,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $copy['published'] = null;
             $copy['is_published'] = false;
             $copy['menu'] = false;
+            $copy['override'] = false;
             $copy['created_at'] = date('c');
             b_save_page($copy, $by);
             back('', 'Создана копия «' . $copy['title'] . '» (черновик).');
@@ -151,7 +171,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         case 'delete':
             $p = need_page((string)($_POST['id'] ?? ''));
             b_delete_page($p['id']);
-            back('', 'Страница «' . $p['title'] . '» удалена.');
+            back('', !empty($p['override']) ? 'Версия из конструктора удалена, на сайте прежняя страница.' : 'Страница «' . $p['title'] . '» удалена.');
 
         case 'restore':
             $p = need_page((string)($_POST['id'] ?? ''));
@@ -182,8 +202,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 if ($size > 10 * 1024 * 1024) json_out(['error' => 'Картинка больше 10 МБ'], 400);
                 $mime = $finfo->file($tmp);
                 if (!isset($ext[$mime]) || !@getimagesize($tmp)) json_out(['error' => 'Можно загружать только JPG, PNG, WebP, GIF'], 400);
-                $base = preg_replace('/[^a-z0-9-]+/', '-', strtolower(pathinfo((string)$n, PATHINFO_FILENAME))) ?: 'img';
-                $name = date('Ymd') . '-' . substr(trim($base, '-'), 0, 40) . '-' . bin2hex(random_bytes(3)) . '.' . $ext[$mime];
+                $base = mb_strtolower(pathinfo((string)$n, PATHINFO_FILENAME));
+                $base = strtr($base, ['а'=>'a','б'=>'b','в'=>'v','г'=>'g','д'=>'d','е'=>'e','ё'=>'e','ж'=>'zh','з'=>'z','и'=>'i','й'=>'y','к'=>'k','л'=>'l','м'=>'m','н'=>'n','о'=>'o','п'=>'p','р'=>'r','с'=>'s','т'=>'t','у'=>'u','ф'=>'f','х'=>'kh','ц'=>'ts','ч'=>'ch','ш'=>'sh','щ'=>'shch','ъ'=>'','ы'=>'y','ь'=>'','э'=>'e','ю'=>'yu','я'=>'ya']);
+                $base = substr(trim((string)preg_replace('/[^a-z0-9]+/', '-', $base), '-'), 0, 40) ?: 'img';
+                $name = date('Ymd') . '-' . $base . '-' . bin2hex(random_bytes(3)) . '.' . $ext[$mime];
                 move_uploaded_file($tmp, UPLOAD_DIR . '/' . $name);
                 @chmod(UPLOAD_DIR . '/' . $name, 0644);
                 $saved[] = UPLOAD_URL . '/' . $name;
@@ -195,6 +217,27 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $name = basename((string)($d['src'] ?? ''));
             if (preg_match('/^[0-9]{8}-[a-z0-9-]+-[a-f0-9]{6}\.(jpg|png|webp|gif)$/', $name)) @unlink(UPLOAD_DIR . '/' . $name);
             json_out(['ok' => true]);
+
+        case 'media_delete':
+            $name = basename((string)($_POST['file'] ?? ''));
+            if (preg_match('/^[0-9]{8}-[a-z0-9-]+-[a-f0-9]{6}\.(jpg|png|webp|gif)$/', $name)) @unlink(UPLOAD_DIR . '/' . $name);
+            back('a=media', 'Файл удалён.');
+
+        case 'menus_save':
+            foreach (b_pages() as $bp) {
+                if (!empty($bp['override'])) continue;
+                $full = b_page($bp['id']);
+                if (!$full) continue;
+                $new = [!empty($_POST['menu'][$bp['id']]), mb_substr(trim((string)($_POST['label'][$bp['id']] ?? '')), 0, 40), max(0, min(999, (int)($_POST['order'][$bp['id']] ?? 100)))];
+                if ($new === [!empty($full['menu']), (string)($full['menu_label'] ?? ''), (int)($full['menu_order'] ?? 100)]) continue;
+                [$full['menu'], $full['menu_label'], $full['menu_order']] = $new;
+                b_save_page($full, $by);
+            }
+            back('a=menus', 'Меню сохранено.');
+
+        case 'block_delete_form':
+            b_write_json(B_BLOCKS, array_values(array_filter(b_blocks(), fn($b) => $b['id'] !== ($_POST['id'] ?? ''))));
+            back('a=blocks', 'Блок удалён.');
 
         case 'block_save':
             $d = in_body();
@@ -228,7 +271,7 @@ if ($action === 'edit') {
     $shell = b_shell();
     $cfg = [
         'id' => $p['id'], 'title' => $p['title'], 'slug' => $p['slug'], 'template' => $p['template'] ?? null,
-        'project' => $p['draft']['project'] ?? null, 'published' => !empty($p['is_published']), 'dirty' => !empty($p['dirty']),
+        'project' => $p['draft']['project'] ?? null, 'importHtml' => $p['import_html'] ?? null, 'published' => !empty($p['is_published']), 'dirty' => !empty($p['dirty']),
         'csrf' => $_SESSION['csrf'], 'canvasCss' => array_merge($shell['css_links'], ['/builder/site-blocks.css']),
         'assets' => assets_list(), 'blocks' => b_blocks(),
         'messengers' => ['whatsapp' => 'https://wa.me/37379838218', 'telegram' => 'https://t.me/+37379838218', 'email' => 'info@evraziacitytrans.ru'],
@@ -242,14 +285,14 @@ if ($action === 'edit') {
         . '<link rel="stylesheet" href="/admin/builder-editor.css?v=' . $v('builder-editor.css') . '">'
         . '</head><body class="vb-editor">'
         . '<div class="vb-bar">'
-        . '<a class="vb-back" href="/admin/builder" title="Все страницы">←</a>'
-        . '<div class="vb-title"><b>' . h($p['title']) . '</b><a href="/' . h($p['slug']) . '" target="_blank" rel="noopener">/' . h($p['slug']) . '</a></div>'
+        . '<a class="vb-back" href="/admin/builder" title="Все страницы">⌂</a>'
+        . '<div class="vb-title"><b>' . h($p['title']) . '</b><a href="' . h(b_url_path($p)) . '" target="_blank" rel="noopener">' . h(b_url_path($p)) . '</a></div>'
         . '<span id="vb-status" class="vb-status"></span>'
         . '<div class="vb-devices" role="group" aria-label="Вид"><button data-device="desktop" class="on" title="Компьютер">🖥</button><button data-device="tablet" title="Планшет">▭</button><button data-device="mobile" title="Телефон">📱</button></div>'
         . '<div class="vb-actions"><button id="vb-undo" title="Отменить (Ctrl+Z)">↶</button><button id="vb-redo" title="Повторить (Ctrl+Shift+Z)">↷</button>'
-        . '<a class="vb-btn ghost" href="/admin/builder?a=settings&id=' . h($p['id']) . '">Настройки и SEO</a>'
-        . '<a class="vb-btn ghost" href="/admin/builder?a=history&id=' . h($p['id']) . '">История</a>'
-        . '<button id="vb-preview" class="vb-btn ghost">Предпросмотр</button>'
+        . '<a class="vb-btn" href="/admin/builder?a=settings&id=' . h($p['id']) . '">Настройки и SEO</a>'
+        . '<a class="vb-btn" href="/admin/builder?a=history&id=' . h($p['id']) . '">История</a>'
+        . '<button id="vb-preview" class="vb-btn">Предпросмотр</button>'
         . '<button id="vb-save" class="vb-btn ghost">Сохранить</button>'
         . '<button id="vb-publish" class="vb-btn gold">Опубликовать</button></div>'
         . '</div>'
@@ -266,16 +309,18 @@ if ($action === 'edit') {
 
 $flash = $_SESSION['flash'] ?? '';
 unset($_SESSION['flash']);
-layout_start('pages', $flash);
+$view = in_array($action, ['new', 'media', 'menus', 'blocks'], true) ? $action : 'pages';
+layout_start($view, $flash);
 
 if ($action === 'settings') {
     $p = need_page((string)($_GET['id'] ?? ''));
     $seo = $p['seo'] ?? [];
-    echo '<p><a href="/admin/builder">← Все страницы</a> · <a href="/admin/builder?a=edit&id=' . h($p['id']) . '">Открыть редактор</a></p><h1>Настройки: ' . h($p['title']) . '</h1>';
+    echo '<h1>Свойства страницы «' . h($p['title']) . '» <a class="page-title-action" href="/admin/builder?a=edit&id=' . h($p['id']) . '">Открыть в конструкторе</a></h1><p><a href="/admin/builder">← Все страницы</a></p>';
     echo '<form method="post" action="/admin/builder?a=settings">' . csrf() . '<input type="hidden" name="id" value="' . h($p['id']) . '">';
     echo '<fieldset><legend>Страница</legend>';
     echo '<label>Название (для админки и по умолчанию для title)<input name="title" maxlength="150" required value="' . h($p['title']) . '"></label>';
-    echo '<label>Адрес: ' . h(site_origin()) . '/<input name="slug" maxlength="80" required pattern="[a-z0-9-]+" value="' . h($p['slug']) . '"></label>';
+    if (!empty($p['override'])) echo '<p class="muted">Адрес: ' . h(site_origin() . b_url_path($p)) . ' — это основная страница сайта, адрес не меняется.</p><input type="hidden" name="slug" value="' . h($p['slug']) . '">';
+    else echo '<label>Адрес: ' . h(site_origin()) . '/<input name="slug" maxlength="80" required pattern="[a-z0-9-]+" value="' . h($p['slug']) . '"></label>';
     echo '</fieldset><fieldset><legend>SEO</legend>';
     echo '<label>Title (~60 символов)<input name="seo_title" maxlength="200" value="' . h($seo['title'] ?? '') . '" placeholder="' . h($p['title']) . '"></label>';
     echo '<label>Meta description (~160 символов)<textarea name="seo_description" rows="3" maxlength="400">' . h($seo['description'] ?? '') . '</textarea></label>';
@@ -301,32 +346,109 @@ if ($action === 'settings') {
     }
     if (!$files) echo '<tr><td colspan="4" class="muted">Пока пусто.</td></tr>';
     echo '</table>';
-} else {
-    $pages = b_pages();
-    echo '<h1>Страницы</h1><p class="muted">Здесь создаются новые страницы в визуальном конструкторе: блоки перетаскиваются мышкой, текст правится прямо на странице. Шапка, подвал, счётчики и свой код подставляются автоматически. Главная и страницы городов правятся в разделе SEO.</p>';
-    echo '<table><tr><th>Страница</th><th>Адрес</th><th>Состояние</th><th>Изменена</th><th></th></tr>';
-    foreach ($pages as $p) {
-        $st = !empty($p['is_published']) ? (!empty($p['dirty']) ? '<span class="tag warn">опубликована, есть неопубликованные правки</span>' : '<span class="tag">опубликована</span>') : '<span class="tag warn">черновик</span>';
-        $id = h($p['id']);
-        echo '<tr><td><a href="/admin/builder?a=edit&id=' . $id . '"><b>' . h($p['title']) . '</b></a>' . (!empty($p['menu']) ? ' <span class="muted">в меню</span>' : '') . '</td>'
-            . '<td>' . (!empty($p['is_published']) ? '<a href="/' . h($p['slug']) . '" target="_blank" rel="noopener">/' . h($p['slug']) . '</a>' : '/' . h($p['slug'])) . '</td><td>' . $st . '</td>'
-            . '<td class="muted">' . h(str_replace('T', ' ', substr((string)($p['updated_at'] ?? ''), 0, 16))) . '</td><td style="white-space:nowrap">'
-            . '<a class="btn sm" href="/admin/builder?a=edit&id=' . $id . '">Редактировать</a> '
-            . '<a class="btn sm ghost" href="/admin/builder?a=settings&id=' . $id . '">SEO</a> '
-            . '<form method="post" action="/admin/builder?a=duplicate" style="display:inline">' . csrf() . '<input type="hidden" name="id" value="' . $id . '"><button class="btn sm ghost">Копия</button></form> '
-            . (!empty($p['is_published']) ? '<form method="post" action="/admin/builder?a=unpublish" style="display:inline" onsubmit="return confirm(\'Снять страницу с сайта? Черновик останется.\')">' . csrf() . '<input type="hidden" name="id" value="' . $id . '"><button class="btn sm ghost">Снять</button></form> ' : '')
-            . '<form method="post" action="/admin/builder?a=delete" style="display:inline" onsubmit="return confirm(\'Удалить страницу «' . h(addslashes($p['title'])) . '» навсегда?\')">' . csrf() . '<input type="hidden" name="id" value="' . $id . '"><button class="btn sm ghost">Удалить</button></form>'
-            . '</td></tr>';
-    }
-    if (!$pages) echo '<tr><td colspan="5" class="muted">Страниц пока нет — создайте первую ниже.</td></tr>';
-    echo '</table>';
-    echo '<form method="post" action="/admin/builder?a=create" class="newpage">' . csrf() . '<h2>Новая страница</h2><div class="grid">';
-    echo '<label>Название<input name="title" maxlength="150" required placeholder="Аренда минивэна в Стамбуле"></label>';
-    echo '<label>Адрес (латиница, цифры, дефис)<input name="slug" maxlength="80" required pattern="[a-z0-9-]+" placeholder="arenda-miniven-stambul"></label>';
+} elseif ($action === 'new') {
+    echo '<h1>Добавить страницу</h1>';
+    echo '<form method="post" action="/admin/builder?a=create" class="newpage grid-box" style="max-width:640px">' . csrf();
+    echo '<label>Заголовок<input name="title" maxlength="150" required placeholder="Аренда минивэна в Стамбуле" autofocus></label>';
+    echo '<label>Адрес: ' . h(site_origin()) . '/<input name="slug" maxlength="80" required pattern="[a-z0-9-]+" placeholder="arenda-miniven-stambul"></label>';
     echo '<label>Шаблон<select name="template"><option value="landing">Посадочная: первый экран, преимущества, машины, шаги, FAQ, заявка</option><option value="text">Текстовая: заголовок и статья</option><option value="blank">Пустая</option></select></label>';
-    echo '</div><button class="btn">Создать и открыть редактор</button></form>';
+    echo '<button class="btn">Создать и открыть конструктор</button></form>';
     echo '<script>(function(){var t=document.querySelector(".newpage [name=title]"),s=document.querySelector(".newpage [name=slug]"),touched=false;s.addEventListener("input",function(){touched=true});'
         . 'var m={"а":"a","б":"b","в":"v","г":"g","д":"d","е":"e","ё":"e","ж":"zh","з":"z","и":"i","й":"y","к":"k","л":"l","м":"m","н":"n","о":"o","п":"p","р":"r","с":"s","т":"t","у":"u","ф":"f","х":"kh","ц":"ts","ч":"ch","ш":"sh","щ":"shch","ъ":"","ы":"y","ь":"","э":"e","ю":"yu","я":"ya"};'
         . 't.addEventListener("input",function(){if(touched)return;s.value=t.value.toLowerCase().split("").map(function(c){return m[c]!==undefined?m[c]:c}).join("").replace(/[^a-z0-9]+/g,"-").replace(/^-+|-+$/g,"").slice(0,80)});})();</script>';
+} elseif ($action === 'media') {
+    $files = [];
+    foreach (glob(UPLOAD_DIR . '/*.{jpg,jpeg,png,webp,gif}', GLOB_BRACE) ?: [] as $f) $files[] = $f;
+    usort($files, fn($a, $b) => filemtime($b) <=> filemtime($a));
+    echo '<h1>Медиатека <label class="page-title-action" style="cursor:pointer;margin:0;font-weight:400">Добавить файл<input type="file" id="mupload" accept="image/jpeg,image/png,image/webp,image/gif" multiple hidden></label></h1>';
+    echo '<p class="muted">Картинки для страниц конструктора: JPG, PNG, WebP, GIF до 10 МБ. В редакторе они доступны через двойной клик по картинке.</p><p id="mmsg" class="muted"></p><div class="media-grid">';
+    foreach ($files as $f) {
+        $n = basename($f);
+        $sz = getimagesize($f) ?: [0, 0];
+        echo '<div class="media-item"><a href="' . h(UPLOAD_URL . '/' . $n) . '" target="_blank" rel="noopener"><img src="' . h(UPLOAD_URL . '/' . $n) . '" alt="" loading="lazy"></a>'
+            . h($n) . '<br><span class="muted">' . (int)$sz[0] . '×' . (int)$sz[1] . ', ' . round(filesize($f) / 1024) . ' КБ</span><br>'
+            . '<form method="post" action="/admin/builder?a=media_delete" onsubmit="return confirm(\'Удалить файл навсегда? На страницах, где он стоит, картинка пропадёт.\')">' . csrf() . '<input type="hidden" name="file" value="' . h($n) . '"><button class="linkbtn delete">Удалить навсегда</button></form></div>';
+    }
+    echo '</div>' . ($files ? '' : '<p class="muted">Файлов пока нет.</p>');
+    echo '<script>document.getElementById("mupload").addEventListener("change",function(){var fd=new FormData();for(var i=0;i<this.files.length;i++)fd.append("files[]",this.files[i]);var m=document.getElementById("mmsg");m.textContent="Загружаю…";'
+        . 'fetch("/admin/builder?a=upload",{method:"POST",body:fd,headers:{"X-CSRF-Token":' . json_encode($_SESSION['csrf']) . '}}).then(function(r){return r.json().then(function(d){if(!r.ok)throw new Error(d.error||"Ошибка");location.reload();})}).catch(function(e){m.textContent=e.message;});});</script>';
+} elseif ($action === 'menus') {
+    $own = array_values(array_filter(b_pages(), fn($x) => empty($x['override'])));
+    echo '<h1>Меню</h1><p class="muted">Пункты главного меню в шапке страниц конструктора. На главной и страницах городов меню собрано в коде сайта.</p>';
+    echo '<form method="post" action="/admin/builder?a=menus_save">' . csrf() . '<table class="wp-list-table"><tr><th style="width:60px">В меню</th><th>Страница</th><th>Текст пункта</th><th style="width:110px">Порядок</th></tr>';
+    foreach ($own as $p) {
+        echo '<tr><td><input type="checkbox" name="menu[' . h($p['id']) . ']" value="1"' . (!empty($p['menu']) ? ' checked' : '') . ' style="width:auto;min-height:0"></td>'
+            . '<td><b>' . h($p['title']) . '</b><br><span class="muted">' . h(b_url_path($p)) . (empty($p['is_published']) ? ' — черновик, в меню не появится' : '') . '</span></td>'
+            . '<td><input name="label[' . h($p['id']) . ']" maxlength="40" value="' . h($p['menu_label'] ?? '') . '" placeholder="' . h($p['title']) . '"></td>'
+            . '<td><input type="number" name="order[' . h($p['id']) . ']" min="0" max="999" value="' . (int)($p['menu_order'] ?? 100) . '"></td></tr>';
+    }
+    if (!$own) echo '<tr><td colspan="4" class="muted">Нет страниц, созданных в конструкторе.</td></tr>';
+    echo '</table><button class="btn">Сохранить меню</button></form>';
+} elseif ($action === 'blocks') {
+    $blocks = b_blocks();
+    echo '<h1>Мои блоки</h1><p class="muted">Блоки, сохранённые кнопкой ★ в конструкторе. Они доступны на всех страницах в разделе «Мои блоки».</p>';
+    echo '<table class="wp-list-table"><tr><th>Название</th><th class="hide-mobile">Сохранил</th><th>Дата</th></tr>';
+    foreach ($blocks as $b) {
+        echo '<tr><td class="title"><strong>' . h($b['label']) . '</strong><div class="row-actions"><span><form method="post" action="/admin/builder?a=block_delete_form" onsubmit="return confirm(\'Удалить блок?\')">' . csrf() . '<input type="hidden" name="id" value="' . h($b['id']) . '"><button class="linkbtn delete">Удалить</button></form></span></div></td>'
+            . '<td class="hide-mobile">' . h($b['by'] ?? '—') . '</td><td>' . h(str_replace('T', ' ', substr((string)($b['created'] ?? ''), 0, 16))) . '</td></tr>';
+    }
+    if (!$blocks) echo '<tr><td colspan="3" class="muted">Своих блоков пока нет.</td></tr>';
+    echo '</table>';
+} else {
+    $pages = b_pages();
+    $byslug = [];
+    foreach ($pages as $p) if (!empty($p['override'])) $byslug[$p['slug']] = $p;
+    // Единый список: основные страницы сайта + созданные в конструкторе.
+    $rows = [];
+    foreach (site_pages() as $slug) {
+        if (isset($byslug[$slug])) { $rows[] = ['type' => 'builder', 'p' => $byslug[$slug], 'main' => true]; continue; }
+        $f = SITE_ROOT . "/$slug.html";
+        $def = page_defaults((string)file_get_contents($f));
+        $rows[] = ['type' => 'static', 'slug' => $slug, 'title' => $slug === 'index' ? 'Главная' : ($def['title'] ?: $slug), 'date' => date('Y-m-d H:i', (int)filemtime($f)), 'published' => true];
+    }
+    foreach ($pages as $p) if (empty($p['override'])) $rows[] = ['type' => 'builder', 'p' => $p, 'main' => false];
+    $isPub = fn($r) => $r['type'] === 'static' || !empty($r['p']['is_published']) || !empty($r['main']);
+    $filter = in_array($_GET['status'] ?? '', ['publish', 'draft'], true) ? $_GET['status'] : 'all';
+    $q = mb_strtolower(trim((string)($_GET['s'] ?? '')));
+    $cnt = ['all' => count($rows), 'publish' => count(array_filter($rows, $isPub)), 'draft' => count(array_filter($rows, fn($r) => !$isPub($r)))];
+    $rows = array_filter($rows, function ($r) use ($filter, $isPub, $q) {
+        if ($filter === 'publish' && !$isPub($r)) return false;
+        if ($filter === 'draft' && $isPub($r)) return false;
+        if ($q !== '') { $t = $r['type'] === 'static' ? $r['title'] . ' ' . $r['slug'] : $r['p']['title'] . ' ' . $r['p']['slug']; if (!str_contains(mb_strtolower($t), $q)) return false; }
+        return true;
+    });
+    echo '<h1>Страницы <a class="page-title-action" href="/admin/builder?a=new">Добавить новую</a></h1>';
+    echo '<div class="tablenav"><ul class="subsubsub">';
+    foreach (['all' => 'Все', 'publish' => 'Опубликованные', 'draft' => 'Черновики'] as $k => $l) echo '<li><a href="/admin/builder' . ($k === 'all' ? '' : '?status=' . $k) . '"' . ($filter === $k ? ' class="current"' : '') . '>' . $l . ' <span class="count">(' . $cnt[$k] . ')</span></a></li>';
+    echo '</ul><form class="search-box" method="get" action="/admin/builder">' . ($filter !== 'all' ? '<input type="hidden" name="status" value="' . h($filter) . '">' : '') . '<input type="search" name="s" value="' . h($q) . '" aria-label="Поиск страниц"><button class="btn ghost">Найти страницы</button></form></div>';
+    echo '<table class="wp-list-table"><tr><th>Заголовок</th><th class="hide-mobile">Адрес</th><th class="hide-mobile">Автор</th><th>Дата</th></tr>';
+    $act = function (string $action, string $field, string $val, string $label, string $confirm = '', bool $danger = false): string {
+        return '<span><form method="post" action="/admin/builder?a=' . $action . '"' . ($confirm !== '' ? ' onsubmit="return confirm(' . h(json_encode($confirm, JSON_UNESCAPED_UNICODE)) . ')"' : '') . '>' . csrf()
+            . '<input type="hidden" name="' . $field . '" value="' . h($val) . '"><button class="linkbtn' . ($danger ? ' delete' : '') . '">' . $label . '</button></form></span>';
+    };
+    foreach ($rows as $r) {
+        if ($r['type'] === 'static') {
+            echo '<tr><td class="title"><strong><a href="' . h(page_path($r['slug'])) . '" target="_blank" rel="noopener">' . h($r['title']) . '</a></strong> — <span class="state">Основная страница</span>'
+                . '<div class="row-actions">' . $act('import', 'slug', $r['slug'], 'Изменить в конструкторе') . '<span><a href="/admin/?a=seo&p=' . h($r['slug']) . '">SEO</a></span><span><a href="' . h(page_path($r['slug'])) . '" target="_blank" rel="noopener">Просмотреть</a></span></div></td>'
+                . '<td class="hide-mobile">' . h(page_path($r['slug'])) . '</td><td class="hide-mobile">—</td><td>Опубликовано<br>' . h($r['date']) . '</td></tr>';
+            continue;
+        }
+        $p = $r['p'];
+        $id = $p['id'];
+        $path = b_url_path($p);
+        $state = !empty($p['is_published']) ? (!empty($p['dirty']) ? 'Есть неопубликованные правки' : '') : (!empty($p['override']) ? 'Черновик в конструкторе, на сайте прежняя версия' : 'Черновик');
+        $acts = '<span><a href="/admin/builder?a=edit&id=' . h($id) . '">Изменить</a></span><span><a href="/admin/builder?a=settings&id=' . h($id) . '">Свойства и SEO</a></span>'
+            . '<span><a href="/admin/builder?a=history&id=' . h($id) . '">История</a></span>'
+            . $act('duplicate', 'id', $id, 'Копировать')
+            . (!empty($p['is_published']) ? $act('unpublish', 'id', $id, !empty($p['override']) ? 'Вернуть прежнюю' : 'Снять с публикации', !empty($p['override']) ? 'Вернуть на сайт прежнюю версию страницы?' : 'Снять страницу с сайта? Черновик останется.') : '')
+            . $act('delete', 'id', $id, !empty($p['override']) ? 'Удалить версию конструктора' : 'Удалить', !empty($p['override']) ? 'Удалить версию из конструктора? На сайте останется прежняя страница.' : 'Удалить страницу «' . $p['title'] . '» навсегда?', true)
+            . '<span><a href="' . (!empty($p['is_published']) || !empty($p['override']) ? h($path) : '/admin/builder?a=preview&id=' . h($id)) . '" target="_blank" rel="noopener">' . (!empty($p['is_published']) ? 'Просмотреть' : 'Предпросмотр') . '</a></span>';
+        echo '<tr><td class="title"><strong><a href="/admin/builder?a=edit&id=' . h($id) . '">' . h($p['title']) . '</a></strong>' . ($state !== '' ? ' — <span class="state">' . h($state) . '</span>' : '') . (!empty($p['override']) ? ' — <span class="state">Основная страница</span>' : '') . (!empty($p['menu']) ? ' <span class="muted">· в меню</span>' : '')
+            . '<div class="row-actions">' . $acts . '</div></td>'
+            . '<td class="hide-mobile">' . h($path) . '</td><td class="hide-mobile">' . h($p['updated_by'] ?? '—') . '</td>'
+            . '<td>' . (!empty($p['is_published']) ? 'Опубликовано<br>' . h(str_replace('T', ' ', substr((string)($p['published_at'] ?? ''), 0, 16))) : 'Изменено<br>' . h(str_replace('T', ' ', substr((string)($p['updated_at'] ?? ''), 0, 16)))) . '</td></tr>';
+    }
+    if (!$rows) echo '<tr><td colspan="4" class="muted">Страницы не найдены.</td></tr>';
+    echo '</table>';
 }
 layout_end();

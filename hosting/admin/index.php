@@ -275,13 +275,15 @@ if ($action === 'seo') {
     $cnt = array_filter(['Метрика' => $s['counters']['yandex_metrica'], 'GA4' => $s['counters']['ga4'], 'GTM' => $s['counters']['gtm'], 'Meta' => $s['counters']['meta_pixel'], 'VK' => $s['counters']['vk_pixel']]);
     echo '<h1>Панель сайта</h1><div class="cards">';
     $bp = b_pages();
-    echo '<a class="card" href="/admin/builder"><b>Страницы (конструктор)</b><span>' . count($bp) . ' стр., опубликовано: ' . count(array_filter($bp, fn($x) => !empty($x['is_published']))) . '</span></a>';
+    $own = array_filter($bp, fn($x) => empty($x['override']));
+    echo '<a class="card" href="/admin/builder"><b>Страницы</b><span>' . (count(site_pages()) + count($own)) . ' всего, из них в конструкторе: ' . count($bp) . '</span></a>';
+    echo '<a class="card" href="/admin/builder?a=new"><b>+ Добавить страницу</b><span>Визуальный конструктор</span></a>';
     echo '<a class="card" href="?a=seo"><b>SEO страниц</b><span>' . count(site_pages()) . ' страниц, изменено: ' . $mod . '</span></a>';
     echo '<a class="card" href="?a=counters"><b>Счётчики</b><span>' . ($cnt ? h(implode(', ', array_keys($cnt))) : 'не подключены') . '</span></a>';
     echo '<a class="card" href="?a=code"><b>Свой код</b><span>' . (array_filter($s['code']) ? 'есть вставки' : 'пусто') . '</span></a>';
     echo '<a class="card" href="?a=redirects"><b>Редиректы</b><span>' . count($s['redirects']) . '</span></a>';
     echo '</div><p class="muted">Последнее изменение: ' . h($s['updated_at'] ?? '—') . ' ' . h($s['updated_by'] ?? '') . '</p>';
-    echo '<p class="muted">Новые страницы собираются в разделе «Страницы» (визуальный конструктор). Главную и страницы городов меняет разработчик, их SEO — здесь.</p>';
+    echo '<p class="muted">Все страницы — в разделе «Страницы»: новые собираются в визуальном конструкторе, основные (главная, города) тоже можно открыть в конструкторе.</p>';
 }
 layout_end();
 

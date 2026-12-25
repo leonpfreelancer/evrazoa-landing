@@ -20,7 +20,7 @@ await p.getByLabel("Email").fill("m@test.ru"); await p.getByLabel("Пароль"
 await p.getByText("Панель сайта").waitFor();
 step("setup + login");
 
-await p.locator(".top").getByRole("link", { name: "Счётчики", exact: true }).click();
+await p.locator("#adminmenu").getByRole("link", { name: "Настройки", exact: true }).click();
 await p.getByLabel("Яндекс Метрика — номер счётчика").fill("98765432");
 await p.getByLabel("Google Tag Manager — ID контейнера").fill("gtm-abc1234");
 await p.getByLabel(/Яндекс Вебмастер/).fill("abc123def");
@@ -28,7 +28,7 @@ await p.getByRole("button", { name: "Сохранить" }).click();
 await p.getByText("Счётчики уже на сайте").waitFor();
 step("counters");
 
-await p.locator(".top").getByRole("link", { name: "SEO", exact: true }).click();
+await p.locator("#adminmenu").getByRole("link", { name: "SEO", exact: true }).click();
 await p.locator('a.btn', { hasText: "Изменить" }).first().click();
 await p.getByLabel(/^Title/).fill('Трансфер Стамбул "VIP" & аэропорт — тест');
 await p.getByLabel(/Meta description/).fill("Новое описание для теста <b>");
@@ -37,7 +37,7 @@ await p.getByRole("button", { name: "Сохранить" }).click();
 await p.getByText("Изменения уже на сайте").waitFor();
 step("seo saved");
 
-await p.locator(".top").getByRole("link", { name: "Редиректы", exact: true }).click();
+await p.locator("#adminmenu").getByRole("link", { name: "Настройки", exact: true }).click(); await p.locator("#adminmenu").getByRole("link", { name: "Редиректы", exact: true }).click();
 await p.locator('input[name="from[]"]').last().fill("/old-promo");
 await p.locator('input[name="to[]"]').last().fill("/arenda-avto-s-voditelem-v-antalye");
 await p.getByRole("button", { name: "Сохранить" }).click();
@@ -63,7 +63,7 @@ const r = await fetch(B + "/old-promo?utm_source=x", { redirect: "manual" });
 assert.equal(r.status, 301); assert.equal(r.headers.get("location"), "/arenda-avto-s-voditelem-v-antalye?utm_source=x");
 step("redirect 301 keeps utm");
 
-await p.locator(".top").getByRole("link", { name: "История", exact: true }).click();
+await p.locator("#adminmenu").getByRole("link", { name: "Инструменты", exact: true }).click();
 p.once("dialog", (d) => d.accept());
 await p.getByRole("button", { name: "Восстановить" }).first().click();
 await p.getByText("Версия восстановлена").waitFor();

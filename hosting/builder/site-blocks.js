@@ -6,7 +6,7 @@
     e.preventDefault();
     var msg = f.querySelector(".vb-form-msg");
     var btn = f.querySelector("button[type=submit],button:not([type])");
-    var data = { form: "short", page: location.pathname };
+    var data = { form: f.getAttribute("data-vb-form") === "full" ? "full" : "short", page: location.pathname };
     Array.prototype.forEach.call(f.elements, function (el) { if (el.name) data[el.name] = el.value; });
     if (data.company) return; // ловушка для ботов
     var say = function (t, cls) { if (msg) { msg.textContent = t; msg.className = "vb-form-msg " + (cls || ""); } };

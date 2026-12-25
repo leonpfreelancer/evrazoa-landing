@@ -24,7 +24,7 @@
     cssIcons: "/admin/vendor/font-awesome/css/font-awesome.min.css",
     canvasCss: "body{background:#0f1a2b;color:#e8e3d9;min-height:100vh}",
     i18n: { locale: "ru", detectLocale: false, localeFallback: "en", messages: { ru: window.GJS_RU || {} } },
-    projectData: VB.project || { pages: [{ component: (window.VB_TEMPLATES || {})[VB.template || "blank"] || "" }] },
+    projectData: VB.project || { pages: [{ component: VB.importHtml || (window.VB_TEMPLATES || {})[VB.template || "blank"] || "" }] },
     canvas: { styles: VB.canvasCss },
     deviceManager: {
       devices: [

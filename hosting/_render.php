@@ -36,7 +36,7 @@ if (isset($_GET['sitemap'])) {
 // 3. Страница из конструктора (по адресу /<slug>, если нет статической страницы с таким именем)
 $bslug = (string)($_GET['__page'] ?? '');
 if ($notFound) $bslug = trim($uriPath, '/');
-if (preg_match('/^[a-z0-9-]+$/', $bslug) && !is_file(SITE_ROOT . '/' . $bslug . '.html') && ($bp = b_published_by_slug($bslug))) {
+if (preg_match('/^[a-z0-9-]+$/', $bslug) && ($bp = b_published_by_slug($bslug)) && (!empty($bp['override']) || !is_file(SITE_ROOT . '/' . $bslug . '.html'))) {
     $html = b_render($bp, 'published');
     try { $html = inject_site_code($html, $settings, false); } catch (Throwable $e) {}
     http_response_code(200);

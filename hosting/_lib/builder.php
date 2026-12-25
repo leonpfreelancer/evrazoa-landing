@@ -47,6 +47,28 @@ function b_pages(): array {
     return $out;
 }
 
+/** Страница конструктора, заменяющая основную страницу сайта (главную, города). */
+function b_override_for(string $slug): ?array {
+    foreach (b_pages() as $p) if ($p['slug'] === $slug && !empty($p['override'])) return $p;
+    return null;
+}
+
+/** Содержимое основной страницы (между шапкой и подвалом) для переноса в конструктор. */
+function b_import_static(string $slug): string {
+    $f = SITE_ROOT . "/$slug.html";
+    if (!is_file($f)) return '';
+    $html = (string)file_get_contents($f);
+    if (!preg_match('~<main[^>]*>(.*)</main>~s', $html, $m)) return '';
+    $body = preg_replace('~<script\b[^>]*>.*?</script>~is', '', $m[1]) ?? $m[1];
+    $body = preg_replace('~<!--.*?-->~s', '', $body) ?? $body;
+    // Форма заявки работала на React — на странице конструктора её отправляет site-blocks.js.
+    $body = preg_replace('~<form class="form"~', '<form class="form" data-vb-form="full"', $body) ?? $body;
+    $body = preg_replace('~(<form class="form" data-vb-form="full".*?)</form>~s', '$1<p class="vb-form-msg"></p></form>', $body, 1) ?? $body;
+    return $body;
+}
+
+function b_url_path(array $p): string { return $p['slug'] === 'index' ? '/' : '/' . $p['slug']; }
+
 function b_published_by_slug(string $slug): ?array {
     foreach (glob(B_PAGES . '/p*.json') ?: [] as $f) {
         $p = json_decode((string)file_get_contents($f), true);
@@ -100,7 +122,8 @@ function b_menu(): array {
     $items = [];
     foreach (b_pages() as $p) {
         if (empty($p['menu']) || empty($p['is_published'])) continue;
-        $items[] = ['label' => (string)($p['menu_label'] ?: $p['title']), 'href' => '/' . $p['slug'], 'order' => (int)($p['menu_order'] ?? 100)];
+        if (!empty($p['override'])) continue; // основные страницы уже есть в меню сайта
+        $items[] = ['label' => (string)($p['menu_label'] ?: $p['title']), 'href' => b_url_path($p), 'order' => (int)($p['menu_order'] ?? 100)];
     }
     usort($items, fn($a, $b) => $a['order'] <=> $b['order']);
     return $items;
@@ -151,7 +174,7 @@ function b_render(array $p, string $which = 'published', bool $preview = false):
     $title = trim((string)($seo['title'] ?? '')) ?: (string)$p['title'];
     $desc = trim((string)($seo['description'] ?? ''));
     $ogImg = trim((string)($seo['og_image'] ?? ''));
-    $url = rtrim(site_origin(), '/') . '/' . $p['slug'];
+    $url = rtrim(site_origin(), '/') . b_url_path($p);
     $head = '<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#0f1a2b">'
         . '<title>' . h($title) . '</title>'
         . ($desc !== '' ? '<meta name="description" content="' . h($desc) . '">' : '')
@@ -187,7 +210,7 @@ function b_sitemap(array $settings): string {
         $x .= '<url><loc>' . h($o . page_path($slug)) . '</loc><lastmod>' . date('Y-m-d', (int)filemtime(SITE_ROOT . "/$slug.html")) . '</lastmod></url>';
     }
     foreach (b_pages() as $p) {
-        if (empty($p['is_published']) || !empty($p['seo']['noindex'])) continue;
+        if (empty($p['is_published']) || !empty($p['seo']['noindex']) || !empty($p['override'])) continue;
         $x .= '<url><loc>' . h($o . '/' . $p['slug']) . '</loc><lastmod>' . h(substr((string)($p['published_at'] ?? $p['updated_at']), 0, 10)) . '</lastmod></url>';
     }
     return $x . '</urlset>';
